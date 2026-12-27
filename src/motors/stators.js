@@ -1,5 +1,5 @@
 // Stators: distributed slot windings, salient poles with coils, permanent magnets.
-import { M, V, TAU, PHASE, NORTH, SOUTH, arc, ring, plateShape, toothed, laminations, slotCoil, toothCoil, polar, box, glow, mesh, markMaterial, markDisc, setMark } from '../kit.js';
+import { M, V, semiClosed, tube, TAU, PHASE, NORTH, SOUTH, arc, ring, plateShape, toothed, laminations, slotCoil, toothCoil, polar, box, glow, mesh, markMaterial, markDisc, setMark } from '../kit.js';
 import * as THREE from 'three';
 
 export const BORE = 1.2;
@@ -41,7 +41,7 @@ export function singlePhaseLayout(poles) {
 export function slottedStator(m, { slots = 36, coils, explodeCore = V(), colors = PHASE }) {
   const core = m.part('statorCore', 'স্টেটর কোর', 'Stator core (laminated)',
     'পাতলা সিলিকন স্টিলের পাত একটার পর একটা চেপে বানানো। আলাদা পাত হওয়ায় eddy current লস কম হয়। ভেতরের দিকের স্লটে কয়েল বসে।', explodeCore);
-  const bore = toothed(BORE, BORE + 0.38, slots, 0.52);
+  const bore = semiClosed(BORE, BORE + 0.4, slots, slots > 30 ? 0.18 : 0.13, 0.54);
   laminations(plateShape(YOKE, bore), LEN, M.lam(), core);
 
   const liners = m.part('insulation', 'স্লট ইনসুলেশন', 'Slot insulation',
@@ -49,7 +49,9 @@ export function slottedStator(m, { slots = 36, coils, explodeCore = V(), colors 
   for (let i = 0; i < slots; i++) {
     const a = (i / slots) * TAU;
     const w = (TAU / slots) * 0.21;
-    arc(BORE + 0.375, BORE + 0.35, a - w, a + w, LEN + 0.12, M.insul(), liners, 0);
+    arc(BORE + 0.395, BORE + 0.375, a - w, a + w, LEN + 0.16, M.insul(), liners, 0);
+    // Wedge that closes the slot mouth.
+    arc(BORE + 0.085, BORE + 0.06, a - w * 0.9, a + w * 0.9, LEN + 0.16, M.insul(), liners, 0);
   }
 
   const winding = m.part('winding', 'স্টেটর ওয়াইন্ডিং', 'Stator winding (copper)',
@@ -59,15 +61,30 @@ export function slottedStator(m, { slots = 36, coils, explodeCore = V(), colors 
   coils.forEach((c, i) => {
     materials[c.phase] ||= M.winding(colors[c.phase]);
     const layer = ['R', 'Y', 'B', 'AUX'].indexOf(c.phase);
-    slotCoil(BORE + 0.2, c.a1, c.a2, LEN / 2 + 0.06, 0.13 + (layer % 3) * 0.11 + (i % 3) * 0.012,
-      materials[c.phase], winding, 0.04, BORE + 0.3 + (layer % 3) * 0.06);
+    slotCoil(BORE + 0.23, c.a1, c.a2, LEN / 2 + 0.1, 0.1 + (layer % 3) * 0.1 + (i % 3) * 0.018,
+      materials[c.phase], winding, 0.04, BORE + 0.2 + (layer % 3) * 0.05 + (i % 3) * 0.02);
   });
+  Object.values(materials).forEach((x) => (x.userData.cut = true));
+  // End turns are laced into one tight ring with cotton cord.
+  const cord = M.cord();
+  const loops = coils.length > 12 ? 44 : 30;
+  for (const d of [1, -1]) {
+    for (let i = 0; i < loops; i++) {
+      const a = ((i + 0.3 * Math.sin(i * 7)) / loops) * TAU;
+      const pts = [];
+      for (let k = 0; k < 10; k++) {
+        const t = (k / 10) * TAU;
+        pts.push(polar(BORE + 0.255 + 0.2 * Math.cos(t), a + 0.035 * Math.sin(t + i), d * (LEN / 2 + 0.33 + 0.2 * Math.sin(t))));
+      }
+      tube(pts, 0.013, cord, winding, true, 26, 5);
+    }
+  }
   // By the right-hand rule, positive current goes in at a1 and comes out at a2.
   const signs = {};
   coils.forEach((c) => {
     signs[c.phase] ||= [markMaterial(), markMaterial()];
-    markDisc(signs[c.phase][0], BORE + 0.2, c.a1, 0.062, winding);
-    markDisc(signs[c.phase][1], BORE + 0.2, c.a2, 0.062, winding);
+    markDisc(signs[c.phase][0], BORE + 0.23, c.a1, 0.066, winding);
+    markDisc(signs[c.phase][1], BORE + 0.23, c.a2, 0.066, winding);
   });
   const current = (phase, i) => {
     glow(materials[phase], i, colors[phase]);
@@ -114,7 +131,7 @@ export function salientStator(m, { count, coil = true, colorOf, teeth = 0, poleA
 export function magnetStator(m, { poles = 2, explode = V(), span = 0.72 }) {
   const yoke = m.part('yoke', 'স্টিল ইয়োক (ক্যান)', 'Steel yoke',
     'চুম্বকের পেছনের লোহার খোল। চৌম্বক ফ্লাক্সের ফেরার পথ দেয়।', explode);
-  ring(BORE + 0.55, BORE + 0.34, LEN * 0.95, M.frame(), null, yoke, 0.02);
+  ring(BORE + 0.55, BORE + 0.34, LEN * 0.95, M.zinc(true), null, yoke, 0.02);
   const magnets = m.part('magnets', 'স্থায়ী চুম্বক', 'Permanent magnets',
     'ফিল্ড তৈরি করে স্থায়ী চুম্বক (ferrite বা NdFeB), তাই ফিল্ড কয়েল বা তার জন্য বিদ্যুৎ লাগে না।', explode.clone().multiplyScalar(1.6));
   for (let i = 0; i < poles; i++) {

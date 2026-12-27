@@ -267,5 +267,6 @@ for (const x of MOTORS) {
 // The frame of an SRM is finned but it has no mains terminal box here: the converter feeds it.
 MOTORS.find((x) => x.id === 'srm').build.plain = true;
 
-/** Paint of each family. */
-export const ENAMEL = { ind3: '#17507a', ind1: '#4d6a70', sync: '#1d5a49', dc: '#7f2b25', elec: '#2c3138', linear: '#48596a', special: '#48596a' };
+/** Workshop paint of each family (greys, grey-blue, grey-green, black), and the interface accent. */
+export const ENAMEL = { ind3: '#58788f', ind1: '#7f8788', sync: '#5a7467', dc: '#6b7073', elec: '#25282b', linear: '#7c848b', special: '#7c848b' };
+export const ACCENT = { ind3: '#17507a', ind1: '#3b5a60', sync: '#1d5a49', dc: '#7f2b25', elec: '#2c3138', linear: '#48596a', special: '#48596a' };

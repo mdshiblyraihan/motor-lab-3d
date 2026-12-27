@@ -1,5 +1,5 @@
 // Radial-flux motors: a stator, a rotor, a body and the rule that drives them.
-import { Model, V, TAU, PHASE, M, glow, fieldLines, box, cyl, ring, textPlate, tube } from '../kit.js';
+import { Model, lengthen, V, TAU, PHASE, M, glow, fieldLines, box, cyl, ring, textPlate, tube } from '../kit.js';
 import * as THREE from 'three';
 import { BORE, YOKE, LEN, threePhaseLayout, singlePhaseLayout, slottedStator, salientStator, magnetStator, lightPoles } from './stators.js';
 import * as R from './rotors.js';
@@ -238,7 +238,7 @@ function switched(m, o) {
     lines.set(dir, 1);
     return out;
   });
-  driver(m, type === 'bldc' ? 'BLDC ESC' : type === 'srm' ? 'SRM CONVERTER' : 'STEPPER DRIVER', type === 'srm' ? -2.55 : -2);
+  driver(m, type === 'bldc' ? 'BLDC ESC' : type === 'srm' ? 'SRM CONVERTER' : 'STEPPER DRIVER', type === 'srm' ? -2.26 : -2);
 }
 
 export function driver(m, label, floor = -2) {
@@ -280,9 +280,12 @@ export function radial(o) {
   const spin = shaft.parent;
   enclose(m, o.body, { spin, lines: o.plate, box: !o.plain, fan: !o.plain, laminated: o.body === 'square' && o.drive === 'switched', servo: o.servo, end: o.drive === 'brushed' ? 2.0 : 1.7, ...(o.body === 'can' && o.field !== 'pm' ? { r: YOKE, inner: 0.9 } : {}) });
   if (o.servo) encoder(m);
+  // Real proportions: industrial motors are longer than they are wide.
+  const by = { finned: 0.62, drum: 0.45, barrel: 0.3, can: 0.55, square: o.drive === 'switched' ? 0 : 0.45 }[o.body];
+  lengthen(m, by, ['terminalBox', 'terminals', 'lid', 'nameplate', 'eyebolt', 'connectors', 'capStart', 'capRun', 'driver']);
   for (const p of m.parts) {
     const [y, z] = p.parent === spin ? ON_SHAFT[p.name] || [0, 5] : FIXED[p.name] || [0, 0];
-    p.userData.explode = V(0, y, z);
+    p.userData.explode = V(0, y, z * (1 + by * 0.36));
   }
   if (o.drive !== 'brushed') shaft.traverse((x) => x.material && (x.material.userData.noClip = false));
   m.spin = spin;

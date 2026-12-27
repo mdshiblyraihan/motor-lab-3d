@@ -15,26 +15,28 @@ function hexBolt(parent, pos, r = 0.1, axis = 'z', material = M.zinc(true)) {
   const g = new THREE.Group();
   g.position.copy(pos);
   if (axis === 'y') g.rotation.x = -Math.PI / 2;
-  cyl(r * 1.45, 0.03, material, V(0, 0, 0.015), g, 28);
-  mesh(new THREE.CylinderGeometry(r, r, 0.1, 6).rotateX(Math.PI / 2), material, V(0, 0, 0.075), g);
+  const h = r * 0.7;
+  cyl(r * 1.5, 0.022, material, V(0, 0, 0.011), g, 28);
+  mesh(new THREE.CylinderGeometry(r, r, h, 6).rotateX(Math.PI / 2), material, V(0, 0, 0.022 + h / 2), g);
+  cyl(r * 0.8, 0.012, material, V(0, 0, 0.026 + h), g, 24);
   parent.add(g);
 }
 
-/** Cast feet: a web that flows out of the body into a flat pad. */
-function feet(m, z = 1.05, len = 0.62) {
+/** Floor height: shaft centre sits just over one body radius up, as in the IEC frame sizes. */
+export const FLOOR = -2.26;
+
+/** Low cast feet running along the frame. */
+function feet(m, z = 1.12, len = 2.9) {
   const g = m.part('feet', 'পা (ফুট মাউন্ট)', 'Mounting feet', 'বেস প্লেটে বোল্ট দিয়ে মোটর আটকানোর জায়গা।');
   const mt = M.frame();
   for (const s of [1, -1]) {
-    const pts = [[1.7, -0.92], [1.92, -1.25], [1.98, -1.95], [2.16, -2.26], [2.66, -2.32], [2.66, -2.55], [1.1, -2.55], [0.98, -2.3], [1.22, -1.5]];
+    const pts = [[1.72, -0.95], [1.8, -1.35], [1.86, -1.9], [2.0, -2.0], [2.42, -2.02], [2.42, FLOOR], [1.05, FLOOR], [1.05, -1.66]];
     const shape = new THREE.Shape();
     shape.moveTo(pts[0][0] * s, pts[0][1]);
-    shape.splineThru(pts.slice(1, 5).map(([x, y]) => new THREE.Vector2(x * s, y)));
-    pts.slice(5).forEach(([x, y]) => shape.lineTo(x * s, y));
+    pts.slice(1).forEach(([x, y]) => shape.lineTo(x * s, y));
     shape.closePath();
-    for (const e of [1, -1]) {
-      plate(shape, len, mt, V(0, 0, e * z), g, 0.035);
-      hexBolt(g, V(2.42 * s, -2.32, e * z), 0.1, 'y', M.zinc());
-    }
+    plate(shape, len, mt, null, g, 0.035);
+    for (const e of [1, -1]) hexBolt(g, V(2.17 * s, -2.01, e * z), 0.095, 'y', M.zinc());
   }
 }
 
@@ -47,7 +49,7 @@ function castShield(m, id, z, dir, { R = 2.02, ribs = 8, screws = 4 } = {}) {
   for (let i = 0; i < ribs; i++) {
     const a = ((i + 0.5) / ribs) * TAU;
     // Tapered rib: tall at the hub, gone at the rim.
-    const s = new THREE.Shape([new THREE.Vector2(0.74, 0.02), new THREE.Vector2(0.78, 0.29), new THREE.Vector2(R - 0.22, 0.09), new THREE.Vector2(R - 0.22, 0.0)]);
+    const s = new THREE.Shape([new THREE.Vector2(0.74, 0.02), new THREE.Vector2(0.8, 0.24), new THREE.Vector2(R - 0.2, 0.075), new THREE.Vector2(R - 0.2, 0.0)]);
     const rib = plate(s, 0.085, mt, null, null, 0.02);
     rib.geometry.rotateX(Math.PI / 2 * dir);
     rib.position.z = z;
@@ -56,10 +58,10 @@ function castShield(m, id, z, dir, { R = 2.02, ribs = 8, screws = 4 } = {}) {
   }
   for (let i = 0; i < screws; i++) {
     const a = Math.PI / 4 + (i / screws) * TAU;
-    const boss = cyl(0.19, 0.24, mt, polar(R - 0.08, a, z - dir * 0.02), g, 32);
-    boss.castShadow = true;
+    const lug = box(0.42, 0.36, 0.3, mt, polar(R + 0.02, a, z - dir * 0.05), g);
+    lug.rotation.z = a;
     const b = new THREE.Group();
-    b.position.copy(polar(R - 0.08, a, z + dir * 0.1));
+    b.position.copy(polar(R + 0.08, a, z + dir * 0.1));
     if (dir < 0) b.rotation.y = Math.PI;
     hexBolt(b, V(), 0.09);
     g.add(b);
@@ -77,13 +79,13 @@ function nameplate(m, lines, r, a = Math.PI + 0.27) {
   const g = new THREE.Group();
   g.rotation.z = a;
   np.add(g);
-  box(0.1, 0.94, 1.5, M.frame(false), V(r - 0.06, 0, 0), g);
-  const label = textPlate(lines, 1.34, 0.78, '#e4e7e9', '#1b232d');
+  box(0.05, 0.82, 1.4, M.zinc(), V(r - 0.026, 0, 0), g);
+  const label = textPlate(lines, 1.34, 0.76, '#e4e7e9', '#1b232d');
   label.geometry.rotateZ(Math.PI);
   label.geometry.rotateY(Math.PI / 2);
   label.position.x = r + 0.004;
   g.add(label);
-  for (const y of [-0.43, 0.43]) for (const z of [-0.7, 0.7]) mesh(new THREE.SphereGeometry(0.025, 12, 8), M.zinc(), V(r, y, z), g);
+  for (const y of [-0.37, 0.37]) for (const z of [-0.66, 0.66]) mesh(new THREE.SphereGeometry(0.02, 12, 8), M.zinc(), V(r, y, z), g);
 }
 
 function terminalBox(m) {
@@ -98,59 +100,72 @@ function terminalBox(m) {
   up(rrect(1.3, 1.3, 0.14), 0.1, y0, mt, tb);
   const wall = rrect(1.44, 1.44, 0.2);
   wall.holes.push(rrect(1.24, 1.24, 0.12, THREE.Path));
-  up(wall, 0.56, y0 + 0.06, mt, tb, 0.02);
+  up(wall, 0.42, y0 + 0.06, mt, tb, 0.02);
   const gland = new THREE.Group();
-  gland.position.set(0.72, y0 + 0.32, 0.02);
+  gland.position.set(0.72, y0 + 0.27, 0.02);
   gland.rotation.y = Math.PI / 2;
   tb.add(gland);
   const black = M.plastic();
   mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 6).rotateX(Math.PI / 2), black, V(0, 0, 0.06), gland);
   lathe([[0.1, 0.1], [0.19, 0.1], [0.19, 0.26], [0.13, 0.36], [0.1, 0.36]], black, gland, 0.03, 40);
-  tube([V(0.95, y0 + 0.32, 0.02), V(1.7, y0 + 0.3, 0), V(2.65, y0 - 0.5, -0.1), V(2.95, -1.2, -0.3), V(3.2, -2.35, -0.6), V(4.4, -2.46, -1.0)], 0.095, black, tb, false, 80, 14, 0.5).name = 'cable';
+  tube([V(0.95, y0 + 0.27, 0.02), V(1.7, y0 + 0.24, 0), V(2.65, y0 - 0.5, -0.1), V(2.95, -1.2, -0.3), V(3.2, FLOOR + 0.25, -0.6), V(4.4, FLOOR + 0.1, -1.0)], 0.095, black, tb, false, 80, 14, 0.5).name = 'cable';
 
   const block = m.part('terminals', 'টার্মিনাল ব্লক (U V W)', 'Terminal block',
     'ছয়টি প্রান্ত: U1 V1 W1 আর W2 U2 V2। পিতলের লিংক দিয়ে স্টার বা ডেল্টা করা হয়।');
-  box(1.0, 0.14, 0.8, M.plastic('#efe6cf'), V(0, y0 + 0.17, 0.02), block);
+  box(1.0, 0.12, 0.76, M.bakelite(), V(0, y0 + 0.15, 0.02), block);
+  for (const x of [-0.16, 0.16]) box(0.035, 0.1, 0.76, M.bakelite(), V(x, y0 + 0.24, 0.02), block);
+  const wires = ['#b3261e', '#d9a514', '#1f6b3a'];
+  for (let i = 0; i < 6; i++) {
+    const x = ((i % 3) - 1) * 0.32;
+    const z = i < 3 ? 0.22 : -0.18;
+    tube([V(x, y0 + 0.26, z), V(x + 0.05, y0 + 0.24, z * 1.9), V(x * 1.3, y0 + 0.14, z * 2.5), V(x * 0.6, y0 + 0.06, z * 2.2)], 0.026, M.cable(wires[i % 3]), block, false, 30, 8, 0.5);
+  }
   ['U1', 'V1', 'W1', 'W2', 'U2', 'V2'].forEach((name, i) => {
     const x = ((i % 3) - 1) * 0.32;
     const z = i < 3 ? 0.22 : -0.18;
     const stud = new THREE.Group();
-    stud.position.set(x, y0 + 0.22, z);
+    stud.position.set(x, y0 + 0.2, z);
     stud.rotation.x = -Math.PI / 2;
     block.add(stud);
-    cyl(0.04, 0.22, M.brass(), V(0, 0, 0.12), stud, 16);
+    cyl(0.035, 0.2, M.brass(), V(0, 0, 0.1), stud, 16);
     mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 6).rotateX(Math.PI / 2), M.brass(), V(0, 0, 0.09), stud);
-    const label = textPlate([name], 0.18, 0.1, '#efe6cf');
+    const label = textPlate([name], 0.18, 0.1, '#4a2c1c', '#f0e6d0');
     label.rotation.x = -Math.PI / 2;
-    label.position.set(x, y0 + 0.245, z + (i < 3 ? 0.13 : -0.13));
+    label.position.set(x, y0 + 0.216, z + (i < 3 ? 0.12 : -0.13));
     block.add(label);
   });
   // Delta links: each U1-W2, V1-U2, W1-V2 pair is bridged.
-  for (const x of [-0.32, 0, 0.32]) box(0.11, 0.025, 0.52, M.brass(), V(x, y0 + 0.35, 0.02), block);
+  for (const x of [-0.32, 0, 0.32]) box(0.11, 0.025, 0.52, M.brass(), V(x, y0 + 0.335, 0.02), block);
 
   const lid = m.part('lid', 'টার্মিনাল বক্সের ঢাকনা', 'Terminal box lid', 'গ্যাসকেটসহ ঢাকনা, ভেতরে পানি-ধুলা ঢুকতে দেয় না।');
-  up(rrect(1.42, 1.42, 0.2), 0.03, y0 + 0.62, M.plastic(), lid, 0.005);
-  up(rrect(1.52, 1.52, 0.22), 0.12, y0 + 0.65, M.cover(false), lid, 0.04);
-  for (const x of [-0.6, 0.6]) for (const z of [-0.58, 0.62]) hexBolt(lid, V(x, y0 + 0.76, z), 0.055, 'y', M.zinc());
+  up(rrect(1.42, 1.42, 0.2), 0.03, y0 + 0.48, M.plastic(), lid, 0.005);
+  up(rrect(1.52, 1.52, 0.22), 0.1, y0 + 0.51, M.cover(false), lid, 0.04);
+  for (const x of [-0.6, 0.6]) for (const z of [-0.58, 0.62]) hexBolt(lid, V(x, y0 + 0.61, z), 0.05, 'y', M.zinc());
 }
 
 function finned(m, { spin, lines, box: withBox = true, fan = true }) {
   const g = part(m, 'frame');
   const base = YOKE + 0.14;
-  // Body and fins are one profile, like a real casting; top and bottom stay flat for the box and feet.
+  // Body and fins are one profile, like a real casting; fins run level, the top is left bare for the box.
   const outline = [];
-  const n = 46;
-  for (let i = 0; i < n; i++) {
-    const c = (i / n) * TAU;
-    const deg = (c * 180) / Math.PI;
-    const bare = (deg > 66 && deg < 114) || (deg > 222 && deg < 318);
-    const near = Math.min(Math.abs(deg - 66), Math.abs(deg - 114)) < 9;
-    const tip = base + (bare ? 0.004 : near ? 0.16 : 0.27);
-    for (const [r, d] of [[base, -0.5], [base, -0.24], [tip - 0.02, -0.13], [tip, -0.07], [tip, 0.07], [tip - 0.02, 0.13], [base, 0.24]]) {
-      outline.push(new THREE.Vector2(r * Math.cos(c + (d * TAU) / n), r * Math.sin(c + (d * TAU) / n)));
-    }
+  const at = (y) => Math.sqrt(Math.max(0, base * base - y * y));
+  const side = [];
+  const levels = 13;
+  for (let i = 0; i < levels; i++) {
+    const y = -0.98 + i * 0.212;
+    // Tips follow a squared-off envelope, so the motor looks boxy from the front.
+    const tip = Math.min(2.36, at(y) + 0.62);
+    side.push([at(y - 0.05), y - 0.05], [tip - 0.03, y - 0.026], [tip, y - 0.012], [tip, y + 0.012], [tip - 0.03, y + 0.026], [at(y + 0.05), y + 0.05]);
   }
-  plate(plateShape(outline, YOKE + 0.005), 3.14, M.frame(), null, g, 0.02);
+  const arcTo = (from, to) => {
+    for (let k = 1; k < 14; k++) outline.push([base * Math.cos(from + ((to - from) * k) / 14), base * Math.sin(from + ((to - from) * k) / 14)]);
+  };
+  const [y0, y1] = [side[0][1], side[side.length - 1][1]];
+  outline.push(...side);
+  arcTo(Math.asin(y1 / base), Math.PI - Math.asin(y1 / base));
+  outline.push(...side.slice().reverse().map(([x, y]) => [-x, y]));
+  arcTo(Math.PI - Math.asin(y0 / base), TAU + Math.asin(y0 / base));
+  plate(plateShape(outline.map(([x, y]) => new THREE.Vector2(x, y)), YOKE + 0.005), 3.14, M.frame(), null, g, 0.02);
   if (withBox) plate(rrect(1.5, 1.5, 0.2), 0.16, M.frame(false), V(0, YOKE + 0.13, 0.02), g, 0.02).rotation.x = Math.PI / 2;
   feet(m);
   castShield(m, 'shieldDE', 1.7, 1);
@@ -175,7 +190,7 @@ function finned(m, { spin, lines, box: withBox = true, fan = true }) {
     }
     const c = m.part('fanCover', 'ফ্যান কভার', 'Fan cover', 'ঘুরন্ত ফ্যান থেকে হাত বাঁচায় আর বাতাসকে ফিনের দিকে ঘুরিয়ে দেয়।');
     const mt = M.sheet();
-    lathe([[2.34, -1.66], [2.34, -2.5], [2.08, -2.84], [1.72, -2.88], [1.72, -2.83], [2.05, -2.79], [2.29, -2.47], [2.29, -1.66]], mt, c, 0.05);
+    lathe([[2.42, -1.5], [2.42, -2.5], [2.14, -2.84], [1.72, -2.88], [1.72, -2.83], [2.11, -2.79], [2.37, -2.47], [2.37, -1.5]], mt, c, 0.05);
     for (let r = 0.36; r < 1.75; r += 0.17) mesh(new THREE.TorusGeometry(r, 0.024, 10, 96), mt, V(0, 0, -2.855), c);
     lathe([[0.001, -2.87], [0.3, -2.87], [0.3, -2.84], [0.001, -2.84]], mt, c, 0.01, 48);
     for (let i = 0; i < 8; i++) {
@@ -184,7 +199,7 @@ function finned(m, { spin, lines, box: withBox = true, fan = true }) {
     }
   }
   if (withBox) terminalBox(m);
-  nameplate(m, lines, YOKE + 0.44);
+  nameplate(m, lines, 2.4, Math.PI + 0.12);
 }
 
 /** Pressed-steel fractional-horsepower motor: smooth shell, domed ends with louvres. */
@@ -211,18 +226,35 @@ function barrel(m, { lines }) {
       s.add(b);
     }
   }
-  feet(m, 0.95, 0.5);
+  feet(m, 1.0, 2.5);
   seal(m, 2.03);
   nameplate(m, lines, 2.05);
+}
+
+/** Aluminium extrusion with a shallow recess and two cooling grooves on every face. */
+function grooved() {
+  const one = [[1.98, -1.42], [1.98, -1.2], [1.9, -1.16], [1.9, -0.55], [1.8, -0.52], [1.8, -0.42], [1.9, -0.39], [1.9, 0.39], [1.8, 0.42], [1.8, 0.52], [1.9, 0.55], [1.9, 1.16], [1.98, 1.2], [1.98, 1.42]];
+  const pts = [];
+  for (let q = 0; q < 4; q++) {
+    const [c, s] = [Math.cos((q * Math.PI) / 2), Math.sin((q * Math.PI) / 2)];
+    const turn = ([x, y]) => new THREE.Vector2(x * c - y * s, x * s + y * c);
+    pts.push(...one.map(turn));
+    for (let k = 1; k < 8; k++) {
+      const a = (k / 8) * (Math.PI / 2);
+      pts.push(turn([1.42 + 0.56 * Math.cos(a), 1.42 + 0.56 * Math.sin(a)]));
+    }
+  }
+  return new THREE.Shape(pts);
 }
 
 /** Square flange frame of servos and steppers. */
 function square(m, { lines, laminated = false, servo = false }) {
   const g = part(m, 'frame');
-  const body = rrect(3.96, 3.96, 0.55);
+  const body = laminated ? rrect(3.96, 3.96, 0.55) : grooved();
   body.holes.push(new THREE.Path().absarc(0, 0, YOKE + 0.005, 0, TAU, true));
+  const black = mat('#26292c', { metal: 0.3, rough: 0.5, cut: true, section: '#a9a79f' });
   if (laminated) {
-    for (let i = 0; i < 22; i++) plate(body, 0.095, M.lam(), V(0, 0, -1.1 + i * 0.105), g, 0.006);
+    for (let i = 0; i < 22; i++) plate(body, 0.095, black, V(0, 0, -1.1 + i * 0.105), g, 0.006);
   } else plate(body, 3.1, M.frame(), null, g, 0.05);
   const L = laminated ? 1.17 : 1.55;
   for (const [id, d] of [['shieldDE', 1], ['shieldNDE', -1]]) {
@@ -265,9 +297,9 @@ function square(m, { lines, laminated = false, servo = false }) {
   }
   const np = m.part('nameplate', 'নেমপ্লেট', 'Nameplate', 'মোটরের রেটিং: ভোল্টেজ, কারেন্ট, টর্ক, গতি।');
   if (!laminated) {
-    const t = textPlate(lines, 1.5, 0.8, '#e4e7e9', '#1b232d');
+    const t = textPlate(lines, 1.3, 0.62, '#e4e7e9', '#1b232d');
     t.rotation.y = -Math.PI / 2;
-    t.position.set(-2.0, -0.75, 0);
+    t.position.set(-1.985, -0.86, 0);
     np.add(t);
   } else {
     const t = textPlate(lines, 1.3, 0.62, '#e4e7e9', '#1b232d');
@@ -297,7 +329,7 @@ function drum(m, { lines, end = 1.7 }) {
       s.add(b);
     }
   }
-  feet(m, 1.0, 0.66);
+  feet(m);
   seal(m, end + 0.36);
   nameplate(m, lines, 2.14);
 }
@@ -308,7 +340,7 @@ function can(m, { end = 2.0, r = BORE + 0.55, inner = 1.05 }) {
     const s = part(m, id);
     const w = r - 0.1;
     const p = [[0.54, end - 0.12], [0.54, end + 0.3], [0.74, end + 0.3], [0.78, end + 0.12], [r - 0.2, end + 0.1], [r, end - 0.1], [r, inner], [w, inner], [w, end - 0.14], [w - 0.1, end - 0.02], [0.8, end - 0.02], [0.72, end - 0.12]];
-    lathe(p.map(([a, z]) => [a, d * z]), d > 0 ? M.zinc(true) : M.sheet(), s, 0.06);
+    lathe(p.map(([a, z]) => [a, d * z]), M.zinc(true), s, 0.06);
     s.traverse((o) => o.material?.userData.face?.set(look.section));
   }
   seal(m, end + 0.34);

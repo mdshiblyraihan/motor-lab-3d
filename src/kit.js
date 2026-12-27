@@ -1,6 +1,7 @@
 // Shared materials and geometry. Every motor is drawn from code; the shaft is the Z axis.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const TAU = Math.PI * 2;
@@ -24,20 +25,28 @@ export function setQuarter(t) {
 let grain = null;
 function castGrain() {
   if (grain) return grain;
+  // Orange-peel of sprayed paint on cast iron: soft bumps, tiled without a seam.
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const x = c.getContext('2d');
-  const d = x.createImageData(256, 256);
+  x.fillStyle = '#808080';
+  x.fillRect(0, 0, 256, 256);
   let seed = 7;
-  for (let i = 0; i < d.data.length; i += 4) {
-    seed = (seed * 16807) % 2147483647;
-    d.data[i] = d.data[i + 1] = d.data[i + 2] = 110 + (seed % 60);
-    d.data[i + 3] = 255;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2600; i++) {
+    const [px, py, r, v] = [rnd() * 256, rnd() * 256, 2 + rnd() * 5, rnd() > 0.5 ? 255 : 0];
+    for (const ox of [-256, 0, 256]) for (const oy of [-256, 0, 256]) {
+      if (px + ox < -8 || px + ox > 264 || py + oy < -8 || py + oy > 264) continue;
+      const g = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r);
+      g.addColorStop(0, `rgba(${v},${v},${v},.22)`);
+      g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      x.fillStyle = g;
+      x.fillRect(px + ox - r, py + oy - r, r * 2, r * 2);
+    }
   }
-  x.putImageData(d, 0, 0);
   grain = new THREE.CanvasTexture(c);
   grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-  grain.repeat.set(1.5, 1.5);
+  grain.repeat.set(1.1, 1.1);
   grain.userData.shared = true;
   return grain;
 }
@@ -56,7 +65,7 @@ export function mat(color, { metal = 0.6, rough = 0.42, cut = false, opacity = 1
   }
   if (cast) {
     m.bumpMap = castGrain();
-    m.bumpScale = 0.6;
+    m.bumpScale = 1.1;
   }
   m.clipShadows = true;
   const face = new THREE.Color(section || color);
@@ -90,13 +99,15 @@ export function applyLook(root, mode, live) {
   });
 }
 
-const cast = (cut = true) => mat(look.enamel, { metal: 0.05, rough: 0.52, coat: 0.55, cast: true, cut, section: look.section });
+const cast = (cut = true) => mat(look.enamel, { metal: 0, rough: 0.6, coat: 0.3, cast: true, cut, section: look.section });
 export const M = {
   frame: (cut) => cast(cut),
   cover: (cut) => cast(cut),
-  sheet: (cut = true) => mat(look.enamel, { metal: 0.1, rough: 0.36, coat: 0.8, cut, section: look.section }),
-  lam: () => mat('#9aa1a8', { metal: 0.85, rough: 0.42, cut: true, section: '#b9c0c6' }),
-  rotorLam: () => mat('#adb3b9', { metal: 0.85, rough: 0.38, section: '#c6ccd1' }),
+  sheet: (cut = true) => mat(look.enamel, { metal: 0, rough: 0.45, coat: 0.45, cut, section: look.section }),
+  lam: () => mat('#8b8d8c', { metal: 0.85, rough: 0.4, cut: true, section: '#a9a79f' }),
+  rotorLam: () => mat('#a39a88', { metal: 0.9, rough: 0.34, section: '#c2c5c4' }),
+  cord: () => mat('#e6dfcd', { metal: 0, rough: 0.9, cut: true }),
+  bakelite: () => mat('#4a2c1c', { metal: 0, rough: 0.35 }),
   steel: () => mat('#d3d7db', { metal: 1, rough: 0.2, section: '#dfe3e6' }),
   zinc: (cut = false) => mat('#c4c6c0', { metal: 0.9, rough: 0.34, cut }),
   shaft: () => mat('#d6dade', { metal: 1, rough: 0.17, noClip: true }),
@@ -110,7 +121,7 @@ export const M = {
   north: () => mat('#b9bdc2', { metal: 0.95, rough: 0.3, phase: NORTH }),
   south: () => mat('#a9adb3', { metal: 0.95, rough: 0.3, phase: SOUTH }),
   // Enamelled copper in real life, phase colour in the principle view.
-  winding: (c) => mat('#ad6035', { metal: 0.95, rough: 0.3, phase: c, section: '#d18a5c' }),
+  winding: (c) => mat('#8a4526', { metal: 0.55, rough: 0.27, phase: c, section: '#c98352' }),
   cable: (c) => mat(c, { metal: 0, rough: 0.5 }),
 };
 
@@ -169,6 +180,8 @@ export function lathe(points, material, parent, fillet = 0.05, seg = 96) {
   }
   pts.push(pts[0].clone());
   const g = new THREE.LatheGeometry(pts, seg);
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 5);
   g.rotateX(Math.PI / 2);
   return mesh(outward(g), material, null, parent);
 }
@@ -211,13 +224,18 @@ export function cyl(r, len, material, pos, parent, seg = 48, open = false) {
   return mesh(g, material, pos, parent);
 }
 
+/** Curves shade as curves, real corners stay sharp. */
+function smooth(g) {
+  return g.attributes.position.count < 30000 ? toCreasedNormals(g, 0.45) : g;
+}
+
 function extrude(shape, depth, bevel = 0) {
   const g = new THREE.ExtrudeGeometry(shape, {
     depth: depth - bevel * 2, curveSegments: 48,
     bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2,
   });
   g.translate(0, 0, -(depth - bevel * 2) / 2);
-  return g;
+  return smooth(g);
 }
 
 function circlePath(r, cx = 0, cy = 0, hole = true) {
@@ -274,14 +292,34 @@ export function plateShape(outer, inner) {
 }
 
 /** A stack of thin laminations, so the core reads as real electrical steel. */
-export function laminations(shape, length, material, parent, count = 30) {
+export function laminations(shape, length, material, parent, count = 44, skew = 0) {
   const pitch = length / count;
-  const g = new THREE.ExtrudeGeometry(shape, { depth: pitch * 0.9, bevelEnabled: false, curveSegments: 48 });
+  const g = smooth(new THREE.ExtrudeGeometry(shape, { depth: pitch * 0.93, bevelEnabled: false, curveSegments: 48 }));
   const inst = new THREE.InstancedMesh(g, material, count);
   const m = new THREE.Matrix4();
-  for (let i = 0; i < count; i++) inst.setMatrixAt(i, m.makeTranslation(0, 0, -length / 2 + i * pitch));
+  for (let i = 0; i < count; i++) {
+    m.makeRotationZ(skew * (i / (count - 1) - 0.5)).setPosition(0, 0, -length / 2 + i * pitch);
+    inst.setMatrixAt(i, m);
+  }
   parent.add(inst);
   return inst;
+}
+
+/** Semi-closed slots: a narrow mouth at the bore that opens into a wide pocket for the coil. */
+export function semiClosed(r0, r1, slots, mouth = 0.16, w = 0.54) {
+  const pts = [];
+  const pitch = TAU / slots;
+  const dir = Math.sign(r1 - r0);
+  for (let i = 0; i < slots; i++) {
+    const c = i * pitch;
+    const [m, b] = [(pitch * mouth) / 2, (pitch * w) / 2];
+    const lip = r0 + dir * 0.035;
+    const neck = r0 + dir * 0.075;
+    for (const [r, a] of [[r0, -pitch / 2], [r0, -pitch / 4], [r0, -m], [lip, -m], [neck, -b * 0.92], [r1 - dir * 0.05, -b], [r1, -b * 0.7], [r1, b * 0.7], [r1 - dir * 0.05, b], [neck, b * 0.92], [lip, m], [r0, m], [r0, pitch / 4]]) {
+      pts.push(new THREE.Vector2(r * Math.cos(c + a), r * Math.sin(c + a)));
+    }
+  }
+  return pts;
 }
 
 export function tube(points, radius, material, parent, closed = true, segments = 90, sides = 8, tension = 0.15) {
@@ -296,11 +334,19 @@ export function tube(points, radius, material, parent, closed = true, segments =
 export function slotCoil(r, a1, a2, halfLen, bulge, material, parent, wire = 0.035, endR = r) {
   let span = a2 - a1;
   while (span <= 0) span += TAU;
-  const at = (rr, a, z) => polar(rr, a, z);
-  const pts = [at(r, a1, -halfLen), at(r, a1, 0), at(r, a1, halfLen)];
-  for (const f of [0.12, 0.5, 0.88]) pts.push(at(endR, a1 + span * f, halfLen + bulge * (f === 0.5 ? 1 : 0.65)));
-  pts.push(at(r, a2, halfLen), at(r, a2, 0), at(r, a2, -halfLen));
-  for (const f of [0.88, 0.5, 0.12]) pts.push(at(endR, a1 + span * f, -halfLen - bulge * (f === 0.5 ? 1 : 0.65)));
+  // Out of the slot, a quick bend, then round with the bundle to the other slot.
+  const n = Math.max(5, Math.round(span / 0.16));
+  const end = (dir) => {
+    const list = [];
+    for (let k = 0; k <= n; k++) {
+      const f = 0.07 + (0.86 * k) / n;
+      const lift = Math.min(1, Math.min(k + 1.4, n - k + 1.4) / 2.4);
+      const wob = 0.012 * Math.sin(k * 2.3 + a1 * 5);
+      list.push(polar(endR + wob, a1 + span * f, dir * (halfLen + bulge * lift + wob)));
+    }
+    return list;
+  };
+  const pts = [polar(r, a1, -halfLen), polar(r, a1, 0), polar(r, a1, halfLen), ...end(1), polar(r, a2, halfLen), polar(r, a2, 0), polar(r, a2, -halfLen), ...end(-1).reverse()];
   const g = new THREE.Group();
   parent.add(g);
   // A packed bundle: two wires across the slot, four deep.
@@ -312,7 +358,7 @@ export function slotCoil(r, a1, a2, halfLen, bulge, material, parent, wire = 0.0
         const a = Math.atan2(p.y, p.x) + (across * w) / rr;
         const out = Math.sign(p.z) * Math.max(0, Math.abs(p.z) - halfLen);
         return polar(rr + deep * w * 2, a, p.z + Math.sign(out) * (across + deep) * w * 0.8);
-      }), w, material, g, true, 72, 6);
+      }), w, material, g, true, 110, 6);
     }
   }
   return g;
@@ -374,8 +420,8 @@ export function dispose(root) {
 /** Small text plate drawn on a canvas. */
 export function textPlate(lines, w, h, bg = '#d9dde1', fg = '#14181d') {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = Math.round((512 * h) / w);
+  c.width = 1024;
+  c.height = Math.round((1024 * h) / w);
   const x = c.getContext('2d');
   x.fillStyle = bg;
   x.fillRect(0, 0, c.width, c.height);
@@ -385,11 +431,12 @@ export function textPlate(lines, w, h, bg = '#d9dde1', fg = '#14181d') {
   const step = c.height / (lines.length + 0.4);
   lines.forEach((l, i) => {
     x.font = `${i ? 500 : 700} ${Math.round(step * 0.62)}px Manrope, "Hind Siliguri", sans-serif`;
-    x.fillText(l, c.width / 2, step * (i + 0.7), c.width - 30);
+    x.fillText(l, c.width / 2, step * (i + 0.7), c.width - 70);
   });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  tex.anisotropy = 8;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, metalness: 0.25, roughness: 0.45 }));
 }
 
 /**
@@ -546,4 +593,49 @@ export function markDisc(material, r, a, size, parent) {
   const d = mesh(new THREE.CircleGeometry(size, 24), material, polar(r, a, SECT + 0.02), parent);
   d.userData = { liveOnly: true, sliceOnly: true };
   return d;
+}
+
+/**
+ * Make a motor longer without distorting its ends: the middle of the core is
+ * stretched, everything past it simply moves out. Fittings in `rigid` keep their shape.
+ */
+export function lengthen(m, by, rigid = []) {
+  if (!by) return;
+  const mid = 0.9;
+  const f = (z) => (Math.abs(z) < mid ? z * (1 + by / mid) : z + Math.sign(z) * by);
+  m.group.updateMatrixWorld(true);
+  const [v, inv, im, p, q, sc] = [V(), new THREE.Matrix4(), new THREE.Matrix4(), V(), new THREE.Quaternion(), V()];
+  for (const part of m.parts) {
+    if (rigid.includes(part.name)) {
+      const c = new THREE.Box3().setFromObject(part).getCenter(V()).z;
+      if (Math.abs(c) > mid * 0.8) part.position.z += Math.sign(c) * by;
+      continue;
+    }
+    part.traverse((o) => {
+      if (!o.geometry || o.userData.liveOnly) return;
+      if (o.isInstancedMesh) {
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, im);
+          im.decompose(p, q, sc);
+          const z = p.z;
+          p.z = f(z);
+          sc.z *= Math.abs(z) < mid ? 1 + by / mid : 1;
+          o.setMatrixAt(i, im.compose(p, q, sc));
+        }
+        o.instanceMatrix.needsUpdate = true;
+        o.computeBoundingSphere();
+        return;
+      }
+      inv.copy(o.matrixWorld).invert();
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        v.z = f(v.z);
+        v.applyMatrix4(inv);
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      pos.needsUpdate = true;
+      o.geometry.boundingBox = o.geometry.boundingSphere = null;
+    });
+  }
 }

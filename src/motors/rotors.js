@@ -36,27 +36,44 @@ export function shaftAssembly(m, { zFront = 3.15, zRear = -2.7, bearingZ = 1.72,
 export function cageRotor(m, spin, { bars = 28, double = false, skew = 0.22, explode = V(0, 0, 0) }) {
   const core = m.part('rotorCore', 'রোটর কোর', 'Rotor core',
     'পাতলা স্টিল পাতের স্তূপ, শ্যাফটে শক্ত করে বসানো। এর গায়ের স্লটে রোটর বার থাকে।', explode, spin);
-  const inner = RR - (double ? 0.5 : 0.3);
-  const holes = plateShape(toothed(RR - 0.03, inner, bars, 0.34), SHAFT);
-  laminations(holes, LEN, M.rotorLam(), core);
+  const inner = RR - (double ? 0.52 : 0.3);
+  const rows = double ? [[RR - 0.09, 0.05, M.brass], [RR - 0.36, 0.08, M.copper]] : [[RR - 0.125, 0.08, M.alu]];
+  // Closed slots: the surface is ground smooth, so the bars only show as faint skewed lines.
+  const plateOutline = plateShape(RR, SHAFT);
+  for (const [r, thick] of rows) {
+    for (let i = 0; i < bars; i++) {
+      const c = polar(r, (i / bars) * TAU);
+      const h = new THREE.Path();
+      h.absarc(c.x, c.y, thick, 0, TAU, true);
+      plateOutline.holes.push(h);
+    }
+  }
+  laminations(plateOutline, LEN, M.rotorLam(), core, 60, skew);
 
   const cage = m.part('cage', 'স্কুইরেল কেজ (বার ও এন্ড রিং)', 'Squirrel cage: bars and end rings',
     'অ্যালুমিনিয়াম বা তামার বার, দুই মাথায় রিং দিয়ে শর্ট করা। বাইরে থেকে কোনো তার নেই; ঘূর্ণায়মান ক্ষেত্র থেকেই বারে কারেন্ট আবেশিত হয়। বার সামান্য বাঁকা (skew) রাখা হয় যাতে শব্দ ও cogging কমে।',
     explode.clone().add(V(0, 2.9, 0)), spin);
   const list = [];
-  const rows = double ? [[RR - 0.1, 0.055, M.brass], [RR - 0.38, 0.08, M.copper]] : [[RR - 0.15, 0.085, M.alu]];
   for (const [r, thick, material] of rows) {
     for (let i = 0; i < bars; i++) {
       const a = (i / bars) * TAU;
-      const pts = [];
-      for (let k = 0; k <= 8; k++) pts.push(polar(r, a + skew * (k / 8 - 0.5), (k / 8 - 0.5) * (LEN + 0.16)));
+      const path = (rr, len) => Array.from({ length: 9 }, (_, k) => polar(rr, a + skew * (k / 8 - 0.5), (k / 8 - 0.5) * len));
       const mt = material();
-      tube(pts, thick, mt, cage, false, 24);
+      tube(path(r, LEN + 0.16), thick, mt, cage, false, 24);
+      if (r === rows[0][0]) tube(path(RR - 0.004, LEN), 0.009, mt, cage, false, 16, 5);
       list.push({ a, material: mt });
     }
   }
-  for (const z of [-LEN / 2 - 0.14, LEN / 2 + 0.14]) {
-    ring(RR, inner - 0.02, 0.14, M.alu(), V(0, 0, z), cage, 0.02);
+  // Die-cast end rings with their stirring blades and balancing pins.
+  const castAlu = mat('#c9ccce', { metal: 0.75, rough: 0.5, cast: true, section: '#e6e9eb' });
+  for (const d of [-1, 1]) {
+    const z = d * (LEN / 2 + 0.1);
+    ring(RR - 0.005, inner - 0.04, 0.2, castAlu, V(0, 0, z), cage, 0.03);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + 0.2;
+      box(0.26, 0.06, 0.3, castAlu, polar(RR - 0.18, a, z + d * 0.22), cage).rotation.z = a;
+      if (i % 2) cyl(0.045, 0.2, castAlu, polar(RR - 0.2, a + 0.36, z + d * 0.17), cage, 18);
+    }
   }
   /** b(worldAngle) is the flux each bar is cutting. */
   const induce = (rotorAngle, b, k) => {
@@ -82,7 +99,7 @@ function slipRings(m, spin, count, z, explode) {
     const b = box(0.24, 0.16, 0.1, M.carbon(), polar(0.58, a, z - i * 0.19), brushes);
     b.rotation.z = a;
     const x = (i - (count - 1) / 2) * 0.42;
-    tube([polar(0.68, a, z - i * 0.19), polar(0.95, a, z - i * 0.19 - 0.25), V(x, 0.3, -3.2), V(x, -1.5, -3.35), V(x, -2.2, -3.4)], 0.03, M.cable([PHASE.R, PHASE.Y, PHASE.B][i] || '#333333'), brushes, false, 40, 8, 0.5);
+    tube([polar(0.68, a, z - i * 0.19), polar(0.95, a, z - i * 0.19 - 0.25), V(x, 0.3, -3.2), V(x, -1.5, -3.35), V(x, -1.95, -3.4)], 0.03, M.cable([PHASE.R, PHASE.Y, PHASE.B][i] || '#333333'), brushes, false, 40, 8, 0.5);
   }
 }
 
@@ -103,8 +120,8 @@ export function woundRotor(m, spin, { layout, explode = V() }) {
   const res = m.part('resistors', 'বাহ্যিক রেজিস্টর', 'External rotor resistance',
     'ব্রাশ হয়ে রোটর সার্কিটে বাড়তি রেজিস্ট্যান্স যোগ করা যায়। চালুর সময় বেশি রেজিস্ট্যান্সে বেশি টর্ক ও কম কারেন্ট; পরে ধাপে ধাপে শর্ট করা হয়।', V(0, 1.4, -1.5));
   [PHASE.R, PHASE.Y, PHASE.B].forEach((c, i) => {
-    for (let k = 0; k < 9; k++) ring(0.14, 0.09, 0.035, M.winding(c), V((i - 1) * 0.42, -2.3, -3.3 - k * 0.07), res);
-    box(0.34, 0.1, 0.75, M.plastic('#565d66'), V((i - 1) * 0.42, -2.49, -3.58), res);
+    for (let k = 0; k < 9; k++) ring(0.14, 0.09, 0.035, M.winding(c), V((i - 1) * 0.42, -2.02, -3.3 - k * 0.07), res);
+    box(0.34, 0.1, 0.75, M.plastic('#565d66'), V((i - 1) * 0.42, -2.2, -3.58), res);
   });
   return { materials };
 }

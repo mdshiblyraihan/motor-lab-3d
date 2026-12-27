@@ -5,7 +5,7 @@ import '@fontsource/manrope/latin-700.css';
 import '@fontsource/hind-siliguri/bengali-500.css';
 import '@fontsource/hind-siliguri/bengali-700.css';
 import './style.css';
-import { MOTORS, FAMILIES, ENAMEL } from './catalog.js';
+import { MOTORS, FAMILIES, ENAMEL, ACCENT } from './catalog.js';
 import { radial } from './motors/radial.js';
 import { special } from './motors/special.js';
 import { applyLook, setQuarter, dispose, look, SECT, NORTH, SOUTH } from './kit.js';
@@ -40,7 +40,7 @@ const scene = new THREE.Scene();
 // Softboxes: long bright strips give metal the clean highlights of a product photo.
 function studio() {
   const s = new THREE.Scene();
-  const room = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({ color: '#8d959d', side: THREE.BackSide }));
+  const room = new THREE.Mesh(new THREE.SphereGeometry(30, 32, 16), new THREE.MeshBasicMaterial({ color: '#6f767c', side: THREE.BackSide }));
   s.add(room);
   const lamp = (w, h, x, y, z, power) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(power, power, power), side: THREE.DoubleSide }));
@@ -125,16 +125,16 @@ let thumbRegion = null;
 function region() {
   if (thumbRegion) return thumbRegion;
   if (phone()) return { l: 14, r: 14, t: 78, b: ui.mode === 'work' ? 70 : 18 };
-  if (ui.mode === 'open') return { l: 70, r: 70, t: 250, b: 220 };
+  if (ui.mode === 'open') return { l: 70, r: 70, t: 236, b: 200 };
   if (ui.mode === 'work') return { l: 60, r: 440, t: 116, b: info.build.kind === 'radial' ? 84 : 210 };
   return { l: 50, r: 430, t: 116, b: 92 };
 }
 const VIEW = {
-  outside: [-0.8, 0.36, 0.9],
-  inside: [-0.86, 0.5, 0.78],
+  outside: [-0.95, 0.36, 0.8],
+  inside: [-1, 0.42, 0.72],
   open: [-1, 0.24, 0.34],
   work: [-0.16, 0.12, 1],
-  build: [-0.86, 0.5, 0.78],
+  build: [-1, 0.42, 0.72],
 };
 
 const boxes = (skip = []) => {
@@ -144,43 +144,59 @@ const boxes = (skip = []) => {
   return box;
 };
 
-/** Box of a part without the supply cable, which trails off across the floor. */
-function solidBox(p) {
-  const box = new THREE.Box3();
-  p.traverse((o) => o.geometry && o.name !== 'cable' && box.expandByObject(o));
-  return box;
-}
-
 /** Find the camera distance at which the whole motor just fits its region. */
 function frame(jump = false) {
   const slice = ui.mode === 'work' && info.build.kind === 'radial';
   const v = slice || info.build.kind === 'radial' ? VIEW[ui.mode] : VIEW[ui.mode === 'work' ? 'inside' : ui.mode];
   const dir = new THREE.Vector3(...(phone() && ui.mode === 'open' ? [-1, 0.9, 0.9] : v)).normalize();
-  // Fit the corners of every single part: one big box round a long row wastes the screen.
-  const list = slice ? [new THREE.Box3(new THREE.Vector3(-1.75, -1.75, 0), new THREE.Vector3(1.75, 1.75, SECT))]
-    : model.parts.filter((p) => p.visible && p.name !== 'driver' && p.name !== 'fieldMarks').map((p) => solidBox(p));
-  const box = list.reduce((all, x) => all.union(x), new THREE.Box3());
+  // Fit the real outline: sample the vertices of every part and project them.
+  const pts = [];
+  const box = new THREE.Box3();
+  if (slice) {
+    for (let a = 0; a < 48; a++) pts.push(new THREE.Vector3(2.0 * Math.cos((a / 48) * 6.2832), 2.0 * Math.sin((a / 48) * 6.2832), SECT));
+    pts.forEach((p) => box.expandByPoint(p));
+  } else {
+    model.group.updateMatrixWorld(true);
+    model.parts.filter((p) => p.visible && p.name !== 'driver' && p.name !== 'fieldMarks').forEach((part) => part.traverse((o) => {
+      if (!o.geometry || o.name === 'cable' || o.userData.liveOnly) return;
+      const at = o.geometry.attributes.position;
+      const step = Math.max(1, Math.floor(at.count / 40));
+      const m4 = new THREE.Matrix4();
+      for (const k of o.isInstancedMesh ? [0, o.count - 1] : [-1]) {
+        if (k >= 0) o.getMatrixAt(k, m4);
+        for (let i = 0; i < at.count; i += step) {
+          const v = new THREE.Vector3().fromBufferAttribute(at, i);
+          if (k >= 0) v.applyMatrix4(m4);
+          pts.push(v.applyMatrix4(o.matrixWorld));
+        }
+      }
+    }));
+    pts.forEach((p) => box.expandByPoint(p));
+  }
   const target = box.getCenter(new THREE.Vector3());
   const r = region();
-  const fw = (size.w - r.l - r.r) / size.w;
-  const fh = (size.h - r.t - r.b) / size.h;
-  const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize();
-  const up = dir.clone().cross(right);
-  const th = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  let dist = 0;
-  for (let i = 0; i < 8 * list.length; i++) {
-    const b = list[i >> 3];
-    const c = new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(target);
-    const near = c.dot(dir);
-    dist = Math.max(dist, near + Math.abs(c.dot(right)) / (th * camera.aspect * fw), near + Math.abs(c.dot(up)) / (th * fh));
+  const [rw, rh] = [size.w - r.l - r.r, size.h - r.t - r.b];
+  const probe = new THREE.PerspectiveCamera(camera.fov, camera.aspect, 0.1, 500);
+  let dist = 30;
+  let mid = [0, 0];
+  for (let i = 0; i < 8; i++) {
+    probe.position.copy(target).addScaledVector(dir, dist);
+    probe.lookAt(target);
+    probe.updateMatrixWorld();
+    let [x0, x1, y0, y1] = [1e9, -1e9, 1e9, -1e9];
+    for (const p of pts) {
+      const v = p.clone().project(probe);
+      const [x, y] = [((v.x + 1) / 2) * size.w, ((1 - v.y) / 2) * size.h];
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+    mid = [(x0 + x1) / 2, (y0 + y1) / 2];
+    dist = Math.max(dist * Math.max((x1 - x0) / rw, (y1 - y0) / rh), 4);
   }
-  // Most parts are round, so their box corners stick out further than they do.
-  dist *= slice ? 1.22 : 0.9;
   const goal = {
     target,
     pos: target.clone().addScaledVector(dir, dist),
-    x: size.w / 2 - (r.l + (size.w - r.l - r.r) / 2),
-    y: size.h / 2 - (r.t + (size.h - r.t - r.b) / 2),
+    x: mid[0] - (r.l + rw / 2),
+    y: mid[1] - (r.t + rh / 2),
   };
   const from = { target: controls.target.clone(), pos: camera.position.clone(), x: camera.view?.offsetX || 0, y: camera.view?.offsetY || 0 };
   shot = { from, goal, t: jump || calm ? 1 : 0 };
@@ -441,8 +457,8 @@ function drawLabels() {
     return [((p.x + 1) / 2) * size.w, ((1 - p.y) / 2) * size.h];
   };
   let out = '';
-  const a = px(new THREE.Vector3(0, 0, -11));
-  const b = px(new THREE.Vector3(0, 0, 13));
+  const a = px(new THREE.Vector3(0, 0, -12));
+  const b = px(new THREE.Vector3(0, 0, 14));
   out += `<line class="axis" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`;
   tags.forEach((t) => ([t.x, t.y] = px(t.at)));
   for (const top of [true, false]) {
@@ -582,9 +598,10 @@ function load(id, mode = 'inside', jump = false) {
     scene.remove(model.group);
     dispose(model.group);
   }
-  look.enamel = ENAMEL[info.family];
-  look.section = info.family === 'dc' ? '#dba63a' : '#c23b2a';
-  document.documentElement.style.setProperty('--paint', ENAMEL[info.family]);
+  // Servos and small PM machines are black-anodised, not painted.
+  look.enamel = info.build.body === 'square' ? '#25282b' : ENAMEL[info.family];
+  look.section = '#b8321f';
+  document.documentElement.style.setProperty('--paint', ACCENT[info.family]);
   model = info.build.kind === 'radial' ? radial(info.build) : special(info.build);
   model.group.traverse((o) => {
     if (o.isMesh && !(o.material.isMeshBasicMaterial)) o.castShadow = o.receiveShadow = true;
