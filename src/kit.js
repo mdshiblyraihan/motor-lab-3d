@@ -387,6 +387,13 @@ export function plateShape(outer, inner) {
   return shape;
 }
 
+/** Flat face where the principle view slices a solid; z is measured inside `parent`. */
+export function sliceFace(shape, material, parent, z = SECT, twist = 0) {
+  const cap = mesh(new THREE.ShapeGeometry(shape, 24), new THREE.MeshBasicMaterial({ color: material.userData.face }), V(0, 0, z), parent);
+  cap.userData = { liveOnly: true, sliceOnly: true, twist };
+  cap.rotation.z = z * twist;
+}
+
 /** A pressed and ground stack of laminations: one solid with the sheet edges as fine lines. */
 export function laminations(shape, length, material, parent, skew = 0) {
   const raw = new THREE.ExtrudeGeometry(shape, { depth: length, steps: skew ? 10 : 1, bevelEnabled: false, curveSegments: 20 });
@@ -405,11 +412,7 @@ export function laminations(shape, length, material, parent, skew = 0) {
   material.map = strip('stack');
   // The principle view looks at one sheet of the stack, drawn flat where the motor is sliced.
   const z = SECT - parent.position.z;
-  if (Math.abs(z) < length / 2) {
-    const cap = mesh(new THREE.ShapeGeometry(shape, 20), new THREE.MeshBasicMaterial({ color: material.userData.face }), V(0, 0, z), parent);
-    cap.userData = { liveOnly: true, sliceOnly: true, twist: skew / length };
-    cap.rotation.z = z * cap.userData.twist;
-  }
+  if (Math.abs(z) < length / 2) sliceFace(shape, material, parent, z, skew / length);
   return mesh(g, material, null, parent);
 }
 

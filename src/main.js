@@ -126,7 +126,7 @@ function region() {
   if (thumbRegion) return thumbRegion;
   if (phone()) return { l: 14, r: 14, t: $('#title').offsetTop + $('#title').offsetHeight + 6, b: ui.mode === 'work' ? 70 : 18 };
   if (ui.mode === 'open') return { l: 70, r: 70, t: 236, b: 200 };
-  if (ui.mode === 'work') return { l: 60, r: 440, t: 116, b: info.build.kind === 'radial' ? 84 : 210 };
+  if (ui.mode === 'work') return { l: info.build.kind === 'radial' ? 230 : 60, r: 440, t: 116, b: info.build.kind === 'radial' ? 84 : 210 };
   return { l: 50, r: 430, t: 116, b: 92 };
 }
 const VIEW = {

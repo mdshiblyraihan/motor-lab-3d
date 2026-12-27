@@ -1,6 +1,6 @@
 // Rotors. Each returns the spinning group; materials that light up are returned too.
 import * as THREE from 'three';
-import { M, V, TAU, PHASE, NORTH, SOUTH, mat, markMaterial, markDisc, setMark, SECT, mesh, box, cyl, ring, arc, polar, plateShape, toothed, laminations, slotCoil, toothCoil, tube, bearing, glow, lathe, rrect, plate } from '../kit.js';
+import { M, V, TAU, PHASE, NORTH, SOUTH, mat, markMaterial, markDisc, setMark, SECT, mesh, box, cyl, ring, arc, polar, plateShape, toothed, laminations, sliceFace, slotCoil, toothCoil, tube, bearing, glow, lathe, rrect, plate } from '../kit.js';
 import { BORE, LEN } from './stators.js';
 
 export const SHAFT = 0.24;
@@ -131,7 +131,7 @@ export function salientFieldRotor(m, spin, { poles = 4, explode = V(), damper = 
     'বাইরে বেরিয়ে থাকা আলাদা আলাদা পোল। কম গতির সিনক্রোনাস মেশিনে ব্যবহার হয়।', explode, spin);
   const coils = m.part('rotorWinding', 'DC ফিল্ড কয়েল', 'DC field winding',
     'স্লিপ রিং দিয়ে DC দেওয়া হয়, ফলে প্রতিটি পোল স্থায়ী N বা S হয়ে যায়।', explode.clone().add(V(0, 2.9, 0)), spin);
-  ring(0.55, SHAFT, LEN * 0.9, M.rotorLam(), null, core, 0.02);
+  ring(0.55, SHAFT + 0.005, LEN * 0.9, M.rotorLam(), null, core, 0.02);
   for (let i = 0; i < poles; i++) {
     const a = (i / poles) * TAU;
     const body = box(0.45, 0.36, LEN * 0.88, M.rotorLam(), polar(0.73, a), core);
@@ -252,7 +252,7 @@ export function hybridRotor(m, spin, { explode = V() }) {
     laminations(plateShape(toothed(RR, RR - 0.09, teeth, 0.5, off), SHAFT + 0.005), LEN * 0.36, paint, g);
   });
   const mag = m.part('magnets', 'অক্ষ বরাবর চুম্বক', 'Axial magnet', 'দুই ক্যাপের মাঝে চাকতি চুম্বক, শ্যাফট বরাবর চুম্বকিত।', explode.clone().add(V(0, 2.9, 0)), spin);
-  ring(0.7, SHAFT, 0.36, M.dark(), null, mag, 0.02);
+  ring(0.7, SHAFT + 0.005, 0.36, M.dark(), null, mag, 0.02);
 }
 
 /** Two-pole or multi-pole cylindrical magnet. */
@@ -260,17 +260,21 @@ export function magnetCylinder(m, spin, { poles = 2, radius = RR, len = LEN * 0.
   const g = m.part('magnets', 'চুম্বক রোটর', 'Permanent-magnet rotor', 'ব্যাসার্ধ বরাবর চুম্বকিত সিলিন্ডার; স্টেটরের যে পোল চালু হয়, রোটর তার সাথে সারিবদ্ধ হয়।', explode, spin);
   for (let i = 0; i < poles; i++) {
     const c = (i / poles) * TAU;
-    arc(radius, SHAFT, c - Math.PI / poles, c + Math.PI / poles, len, i % 2 ? M.south() : M.north(), g);
+    arc(radius, SHAFT + 0.005, c - Math.PI / poles, c + Math.PI / poles, len, i % 2 ? M.south() : M.north(), g);
   }
 }
 
 /** Hysteresis rotor: a smooth ring of magnetically hard steel. */
 export function hysteresisRotor(m, spin, { explode = V() }) {
   const hub = m.part('rotorCore', 'অচুম্বকীয় হাব', 'Non-magnetic hub', 'অ্যালুমিনিয়াম হাব, শুধু রিংটিকে ধরে রাখে।', explode, spin);
-  ring(RR - 0.24, SHAFT, LEN * 0.8, M.alu(), null, hub, 0.02);
+  const alu = M.alu();
+  ring(RR - 0.24, SHAFT + 0.005, LEN * 0.8, alu, null, hub, 0.02);
+  sliceFace(plateShape(RR - 0.24, SHAFT + 0.005), alu, hub);
   const shell = m.part('hysRing', 'হিস্টেরেসিস রিং', 'Hysteresis ring',
     'শক্ত চৌম্বক ইস্পাতের মসৃণ রিং। ঘূর্ণায়মান ক্ষেত্র এতে পোল বানায় যেগুলো একটু পিছিয়ে থাকে; সেই পিছিয়ে থাকাই টর্ক দেয়। শব্দ প্রায় নেই।', explode.clone().add(V(0, 2.9, 0)), spin);
-  ring(RR, RR - 0.235, LEN * 0.82, M.steel(), null, shell, 0.02);
+  const steel = mat('#8f979e', { metal: 1, rough: 0.25, section: '#8f979e' });
+  ring(RR, RR - 0.235, LEN * 0.82, steel, null, shell, 0.02);
+  sliceFace(plateShape(RR, RR - 0.235), steel, shell);
 }
 
 /** Commutator-fed armature with brushes. Returns current markers for the slots. */
