@@ -7,6 +7,7 @@ mkdirSync('shots', { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
 page.setDefaultTimeout(120000);
+await page.addInitScript(() => (window.__still = true));
 const errors = [];
 let current = 'start';
 page.on('pageerror', (e) => errors.push(`${current}: ${e.message}`));
@@ -15,8 +16,11 @@ page.on('console', (m) => m.type() === 'error' && errors.push(`${current}: ${m.t
 await page.goto(pathToFileURL('dist/index.html').href);
 await page.waitForFunction(() => window.__app);
 const shot = async (name) => {
-  await page.waitForTimeout(1400);
+  const t = Date.now();
+  // Enough frames for eased movements to settle and the scope to fill a little.
+  await page.evaluate(() => window.__app.render(30));
   await page.screenshot({ path: `shots/${name}.jpg`, type: 'jpeg', quality: 78 });
+  console.log(`${name} ${Date.now() - t} ms`);
 };
 
 for (const id of await page.evaluate(() => window.__app.ids)) {

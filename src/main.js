@@ -242,8 +242,8 @@ function advance(dt) {
 }
 
 let last = performance.now();
-function tick(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+function tick(now, step) {
+  const dt = step ?? Math.min(0.05, (now - last) / 1000);
   last = now;
   state.slip = +$('#slip').value;
   if (state.playing) advance(dt);
@@ -253,7 +253,8 @@ function tick(now) {
   readout();
   controls.update();
   renderer.render(scene, camera);
-  requestAnimationFrame(tick);
+  // The screenshot test draws single frames itself; a software GPU cannot keep up with a live loop.
+  if (!window.__still) requestAnimationFrame(tick);
 }
 
 /* ---- UI ---- */
@@ -398,6 +399,9 @@ document.fonts.ready.then(() => {
   requestAnimationFrame(tick);
   window.__app = {
     ids: MOTORS.map((x) => x.id),
+    render(frames = 1) {
+      for (let i = 0; i < frames; i++) tick(performance.now(), 0.05);
+    },
     load,
     parts: () => model.parts.length,
     set(patch) {
