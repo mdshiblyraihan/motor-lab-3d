@@ -389,7 +389,7 @@ export function plateShape(outer, inner) {
 
 /** Flat face where the principle view slices a solid; z is measured inside `parent`. */
 export function sliceFace(shape, material, parent, z = SECT, twist = 0) {
-  const cap = mesh(new THREE.ShapeGeometry(shape, 24), new THREE.MeshBasicMaterial({ color: material.userData.face }), V(0, 0, z), parent);
+  const cap = mesh(new THREE.ShapeGeometry(shape, 24), new THREE.MeshBasicMaterial({ color: material.userData.phase || material.userData.face }), V(0, 0, z), parent);
   cap.userData = { liveOnly: true, sliceOnly: true, twist };
   cap.rotation.z = z * twist;
 }

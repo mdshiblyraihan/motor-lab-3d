@@ -131,7 +131,10 @@ export function salientFieldRotor(m, spin, { poles = 4, explode = V(), damper = 
     'বাইরে বেরিয়ে থাকা আলাদা আলাদা পোল। কম গতির সিনক্রোনাস মেশিনে ব্যবহার হয়।', explode, spin);
   const coils = m.part('rotorWinding', 'DC ফিল্ড কয়েল', 'DC field winding',
     'স্লিপ রিং দিয়ে DC দেওয়া হয়, ফলে প্রতিটি পোল স্থায়ী N বা S হয়ে যায়।', explode.clone().add(V(0, 2.9, 0)), spin);
-  ring(0.55, SHAFT + 0.005, LEN * 0.9, M.rotorLam(), null, core, 0.02);
+  // A bevel eats into the hole, so leave room for it round the shaft.
+  const iron = M.rotorLam();
+  ring(0.55, SHAFT + 0.025, LEN * 0.9, iron, null, core, 0.02);
+  sliceFace(plateShape(0.57, SHAFT + 0.005), iron, core);
   for (let i = 0; i < poles; i++) {
     const a = (i / poles) * TAU;
     const body = box(0.45, 0.36, LEN * 0.88, M.rotorLam(), polar(0.73, a), core);
@@ -252,7 +255,7 @@ export function hybridRotor(m, spin, { explode = V() }) {
     laminations(plateShape(toothed(RR, RR - 0.09, teeth, 0.5, off), SHAFT + 0.005), LEN * 0.36, paint, g);
   });
   const mag = m.part('magnets', 'অক্ষ বরাবর চুম্বক', 'Axial magnet', 'দুই ক্যাপের মাঝে চাকতি চুম্বক, শ্যাফট বরাবর চুম্বকিত।', explode.clone().add(V(0, 2.9, 0)), spin);
-  ring(0.7, SHAFT + 0.005, 0.36, M.dark(), null, mag, 0.02);
+  ring(0.7, SHAFT + 0.025, 0.36, M.dark(), null, mag, 0.02);
 }
 
 /** Two-pole or multi-pole cylindrical magnet. */
@@ -260,7 +263,13 @@ export function magnetCylinder(m, spin, { poles = 2, radius = RR, len = LEN * 0.
   const g = m.part('magnets', 'চুম্বক রোটর', 'Permanent-magnet rotor', 'ব্যাসার্ধ বরাবর চুম্বকিত সিলিন্ডার; স্টেটরের যে পোল চালু হয়, রোটর তার সাথে সারিবদ্ধ হয়।', explode, spin);
   for (let i = 0; i < poles; i++) {
     const c = (i / poles) * TAU;
-    arc(radius, SHAFT + 0.005, c - Math.PI / poles, c + Math.PI / poles, len, i % 2 ? M.south() : M.north(), g);
+    const [a0, a1] = [c - Math.PI / poles, c + Math.PI / poles];
+    const mt = i % 2 ? M.south() : M.north();
+    arc(radius, SHAFT + 0.015, a0, a1, len, mt, g);
+    const face = new THREE.Shape();
+    face.absarc(0, 0, radius + 0.01, a0, a1, false);
+    face.absarc(0, 0, SHAFT + 0.005, a1, a0, true);
+    sliceFace(face, mt, g);
   }
 }
 
@@ -268,7 +277,7 @@ export function magnetCylinder(m, spin, { poles = 2, radius = RR, len = LEN * 0.
 export function hysteresisRotor(m, spin, { explode = V() }) {
   const hub = m.part('rotorCore', 'অচুম্বকীয় হাব', 'Non-magnetic hub', 'অ্যালুমিনিয়াম হাব, শুধু রিংটিকে ধরে রাখে।', explode, spin);
   const alu = M.alu();
-  ring(RR - 0.24, SHAFT + 0.005, LEN * 0.8, alu, null, hub, 0.02);
+  ring(RR - 0.24, SHAFT + 0.025, LEN * 0.8, alu, null, hub, 0.02);
   sliceFace(plateShape(RR - 0.24, SHAFT + 0.005), alu, hub);
   const shell = m.part('hysRing', 'হিস্টেরেসিস রিং', 'Hysteresis ring',
     'শক্ত চৌম্বক ইস্পাতের মসৃণ রিং। ঘূর্ণায়মান ক্ষেত্র এতে পোল বানায় যেগুলো একটু পিছিয়ে থাকে; সেই পিছিয়ে থাকাই টর্ক দেয়। শব্দ প্রায় নেই।', explode.clone().add(V(0, 2.9, 0)), spin);
