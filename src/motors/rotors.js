@@ -38,13 +38,13 @@ export function cageRotor(m, spin, { bars = 28, double = false, skew = 0.22, exp
     'পাতলা স্টিল পাতের স্তূপ, শ্যাফটে শক্ত করে বসানো। এর গায়ের স্লটে রোটর বার থাকে।', explode, spin);
   const inner = RR - (double ? 0.52 : 0.3);
   const rows = double ? [[RR - 0.09, 0.05, M.brass], [RR - 0.36, 0.08, M.copper]] : [[RR - 0.125, 0.08, M.alu]];
-  // Closed slots: the surface is ground smooth, so the bars only show as faint skewed lines.
-  const plateOutline = plateShape(RR, SHAFT);
+  // Closed slots: the surface is ground smooth and hides the bars.
+  const plateOutline = plateShape(RR, SHAFT + 0.005);
   for (const [r, thick] of rows) {
     for (let i = 0; i < bars; i++) {
       const c = polar(r, (i / bars) * TAU);
       const h = new THREE.Path();
-      h.absarc(c.x, c.y, thick, 0, TAU, true);
+      h.absarc(c.x, c.y, thick + 0.004, 0, TAU, true);
       plateOutline.holes.push(h);
     }
   }
@@ -54,14 +54,12 @@ export function cageRotor(m, spin, { bars = 28, double = false, skew = 0.22, exp
     'অ্যালুমিনিয়াম বা তামার বার, দুই মাথায় রিং দিয়ে শর্ট করা। বাইরে থেকে কোনো তার নেই; ঘূর্ণায়মান ক্ষেত্র থেকেই বারে কারেন্ট আবেশিত হয়। বার সামান্য বাঁকা (skew) রাখা হয় যাতে শব্দ ও cogging কমে।',
     explode.clone().add(V(0, 2.9, 0)), spin);
   const list = [];
-  const seam = mat('#b9b2a2', { metal: 0.9, rough: 0.4 });
   for (const [r, thick, material] of rows) {
     for (let i = 0; i < bars; i++) {
       const a = (i / bars) * TAU;
       const path = (rr, len) => Array.from({ length: 9 }, (_, k) => polar(rr, a + skew * (k / 8 - 0.5), (k / 8 - 0.5) * len));
       const mt = material();
       tube(path(r, LEN + 0.16), thick, mt, cage, false, 24);
-      if (r === rows[0][0]) tube(path(RR - 0.004, LEN), 0.0065, seam, cage, false, 16, 5);
       list.push({ a, material: mt });
     }
   }
@@ -108,7 +106,7 @@ function slipRings(m, spin, count, z, explode) {
 export function woundRotor(m, spin, { layout, explode = V() }) {
   const core = m.part('rotorCore', 'রোটর কোর', 'Rotor core', 'স্লটওয়ালা ল্যামিনেটেড কোর, এর স্লটে রোটরের থ্রি-ফেজ কয়েল।', explode, spin);
   const slots = 24;
-  laminations(plateShape(toothed(RR, RR - 0.34, slots, 0.45), SHAFT), LEN, M.rotorLam(), core);
+  laminations(plateShape(toothed(RR, RR - 0.34, slots, 0.45), SHAFT + 0.005), LEN, M.rotorLam(), core);
   const w = m.part('rotorWinding', 'রোটর ওয়াইন্ডিং', 'Three-phase rotor winding',
     'স্টেটরের মতোই তিন ফেজের কয়েল, স্টার করা; তিন প্রান্ত তিনটি স্লিপ রিংয়ে যায়।', explode.clone().add(V(0, 2.9, 0)), spin);
   const materials = {};
@@ -159,7 +157,7 @@ export function roundFieldRotor(m, spin, { explode = V() }) {
       outline.push(new THREE.Vector2(r * Math.cos(c + (d * TAU) / slots), r * Math.sin(c + (d * TAU) / slots)));
     }
   }
-  laminations(plateShape(outline, SHAFT), LEN, M.rotorLam(), core);
+  laminations(plateShape(outline, SHAFT + 0.005), LEN, M.rotorLam(), core);
   const w = m.part('rotorWinding', 'DC ফিল্ড কয়েল', 'DC field winding', 'স্লিপ রিং হয়ে DC পায়; রোটরে দুটি বড় পোল তৈরি হয়।', explode.clone().add(V(0, 2.9, 0)), spin);
   const mt = M.winding('#c8772f');
   for (const side of [0, Math.PI]) {
@@ -178,8 +176,7 @@ export function pmRotor(m, spin, { poles = 4, interior = false, explode = V(), r
     interior ? 'V আকারে কোরের ভেতরে বসানো চুম্বক। উচ্চ গতিতে ছিটকে যায় না, আর reluctance টর্কও পাওয়া যায়।' : 'রোটরের গায়ে আঠা ও ব্যান্ড দিয়ে বসানো NdFeB চুম্বক, পর্যায়ক্রমে N ও S।',
     explode.clone().add(V(0, 2.9, 0)), spin);
   if (interior) {
-    const shape = plateShape(radius, SHAFT);
-    laminations(shape, LEN, M.rotorLam(), core);
+    const shape = plateShape(radius, SHAFT + 0.005);
     for (let i = 0; i < poles; i++) {
       const a = (i / poles) * TAU;
       for (const s of [-1, 1]) {
@@ -187,10 +184,16 @@ export function pmRotor(m, spin, { poles = 4, interior = false, explode = V(), r
         const c = a + s * (Math.PI / poles) * 0.36;
         b.position.copy(polar(radius - 0.26, c));
         b.rotation.z = a - s * 0.95;
+        b.updateMatrix();
+        shape.holes.push(new THREE.Path([[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([x, y]) => {
+          const p = V(x * 0.054, y * 0.234, 0).applyMatrix4(b.matrix);
+          return new THREE.Vector2(p.x, p.y);
+        })));
       }
     }
+    laminations(shape, LEN, M.rotorLam(), core);
   } else {
-    laminations(plateShape(radius - 0.16, SHAFT), LEN, M.rotorLam(), core);
+    laminations(plateShape(radius - 0.16, SHAFT + 0.005), LEN, M.rotorLam(), core);
     for (let i = 0; i < poles; i++) {
       const c = (i / poles) * TAU;
       const h = (Math.PI / poles) * 0.86;
@@ -203,7 +206,7 @@ export function pmRotor(m, spin, { poles = 4, interior = false, explode = V(), r
 export function synrelRotor(m, spin, { explode = V() }) {
   const core = m.part('rotorCore', 'ফ্লাক্স ব্যারিয়ার রোটর', 'Flux-barrier rotor',
     'কোনো চুম্বক বা কয়েল নেই। বাঁকা ফাঁকগুলোর কারণে এক দিকে চৌম্বক পথ সহজ, অন্য দিকে কঠিন; রোটর সহজ পথটিকে ক্ষেত্রের সাথে মিলিয়ে রাখে।', explode, spin);
-  const shape = plateShape(RR, SHAFT);
+  const shape = plateShape(RR, SHAFT + 0.005);
   for (let p = 0; p < 4; p++) {
     const c = Math.PI / 4 + (p * Math.PI) / 2;
     const cx = Math.cos(c) * RR * 1.414;
@@ -232,7 +235,7 @@ export function toothRotor(m, spin, { teeth = 6, explode = V() }) {
       outline.push(new THREE.Vector2(r * Math.cos(c + d * pitch), r * Math.sin(c + d * pitch)));
     }
   }
-  laminations(plateShape(outline, SHAFT), LEN * 0.8, M.rotorLam(), core);
+  laminations(plateShape(outline, SHAFT + 0.005), LEN * 0.8, M.rotorLam(), core);
 }
 
 /** Hybrid stepper rotor: two 50-tooth caps, half a tooth apart, with an axial magnet between. */
@@ -246,7 +249,7 @@ export function hybridRotor(m, spin, { explode = V() }) {
     caps.add(g);
     const paint = M.rotorLam();
     paint.color.set(color);
-    laminations(plateShape(toothed(RR, RR - 0.09, teeth, 0.5, off), SHAFT), LEN * 0.36, paint, g);
+    laminations(plateShape(toothed(RR, RR - 0.09, teeth, 0.5, off), SHAFT + 0.005), LEN * 0.36, paint, g);
   });
   const mag = m.part('magnets', 'অক্ষ বরাবর চুম্বক', 'Axial magnet', 'দুই ক্যাপের মাঝে চাকতি চুম্বক, শ্যাফট বরাবর চুম্বকিত।', explode.clone().add(V(0, 2.9, 0)), spin);
   ring(0.7, SHAFT, 0.36, M.dark(), null, mag, 0.02);
@@ -289,7 +292,7 @@ export function armature(m, spin, { slots = 12, explode = V(), coreless = false 
     ring(radius + 0.01, SHAFT, 0.08, M.plastic('#7a5a2a'), V(0, 0, -LEN / 2), coils);
   } else {
     const core = m.part('rotorCore', 'আর্মেচার কোর', 'Armature core', 'স্লট কাটা ল্যামিনেটেড কোর, শ্যাফটে বসানো।', explode, spin);
-    laminations(plateShape(toothed(radius, radius - 0.34, slots, 0.42), SHAFT), LEN * 0.8, M.rotorLam(), core);
+    laminations(plateShape(toothed(radius, radius - 0.34, slots, 0.42), SHAFT + 0.005), LEN * 0.8, M.rotorLam(), core);
     for (let i = 0; i < slots; i++) {
       const a = (i / slots) * TAU;
       slotCoil(R, a, a + (TAU / slots) * (slots / 2 - 1), LEN * 0.4 + 0.04, 0.06 + i * 0.022, mt, coils, 0.026, R * 0.8);

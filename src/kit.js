@@ -60,11 +60,11 @@ function strip(kind) {
   let seed = 11;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   if (kind === 'stack') {
-    x.fillStyle = '#e4e4e4';
+    x.fillStyle = '#fafafa';
     x.fillRect(0, 0, 256, 256);
-    for (const [h, a] of [[2, 0.22], [6, 0.1], [22, 0.07]]) {
+    for (const [h, a] of [[2, 0.2], [6, 0.07], [22, 0.05]]) {
       for (let y = 0; y < 256; y += h) {
-        x.fillStyle = rnd() > 0.5 ? `rgba(255,255,255,${a * rnd() * 1.6})` : `rgba(0,0,0,${a * rnd() * 1.6})`;
+        x.fillStyle = `rgba(0,0,0,${a * rnd()})`;
         x.fillRect(0, y, 256, h);
       }
     }
@@ -148,7 +148,7 @@ export const M = {
   cover: (cut) => cast(cut),
   sheet: (cut = true) => mat(look.enamel, { metal: 0, rough: 0.45, coat: 0.45, cut, section: look.section }),
   lam: () => mat('#8b8d8c', { metal: 0.85, rough: 0.4, cut: true, section: '#a9a79f' }),
-  rotorLam: () => mat('#a39a88', { metal: 0.9, rough: 0.34, section: '#c2c5c4' }),
+  rotorLam: () => mat('#bdb19a', { metal: 0.9, rough: 0.33, section: '#c2c5c4' }),
   cord: () => mat('#e6dfcd', { metal: 0, rough: 0.9, cut: true }),
   bakelite: () => mat('#4a2c1c', { metal: 0, rough: 0.35 }),
   steel: () => mat('#d3d7db', { metal: 1, rough: 0.2, section: '#dfe3e6' }),
@@ -403,6 +403,13 @@ export function laminations(shape, length, material, parent, skew = 0) {
   const [uv, nor] = [g.attributes.uv, g.attributes.normal];
   for (let i = 0; i < uv.count; i++) if (Math.abs(nor.getZ(i)) > 0.999) uv.setXY(i, 0, 0.5);
   material.map = strip('stack');
+  // The principle view looks at one sheet of the stack, drawn flat where the motor is sliced.
+  const z = SECT - parent.position.z;
+  if (Math.abs(z) < length / 2) {
+    const cap = mesh(new THREE.ShapeGeometry(shape, 20), new THREE.MeshBasicMaterial({ color: material.userData.face }), V(0, 0, z), parent);
+    cap.userData = { liveOnly: true, sliceOnly: true, twist: skew / length };
+    cap.rotation.z = z * cap.userData.twist;
+  }
   return mesh(g, material, null, parent);
 }
 
@@ -715,6 +722,7 @@ export function lengthen(m, by, rigid = []) {
       continue;
     }
     part.traverse((o) => {
+      if (o.userData.twist) o.rotation.z = (SECT / (1 + by / mid)) * o.userData.twist;
       if (!o.geometry || o.userData.liveOnly) return;
       inv.copy(o.matrixWorld).invert();
       const pos = o.geometry.attributes.position;

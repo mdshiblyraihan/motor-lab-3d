@@ -84,7 +84,7 @@ export function slottedStator(m, { slots = 36, coils, explodeCore = V(), colors 
       const pts = [];
       for (let k = 0; k < 10; k++) {
         const t = (k / 10) * TAU;
-        pts.push(polar(BORE + 0.275 + 0.262 * Math.cos(t), a + 0.03 * Math.sin(t + i), d * (LEN / 2 + 0.27 + 0.19 * Math.sin(t))));
+        pts.push(polar(BORE + 0.275 + 0.262 * Math.cos(t), a + 0.03 * Math.sin(t + i), d * (LEN / 2 + 0.27 + 0.172 * Math.sin(t))));
       }
       tube(pts, 0.013, cord, winding, true, 26, 5);
     }
