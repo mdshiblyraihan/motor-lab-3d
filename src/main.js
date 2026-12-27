@@ -43,7 +43,7 @@ function frameSize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   // Keep the model centred in the space between the two side panels.
-  if (wide) camera.setViewOffset(innerWidth, innerHeight, (364 - 294) / 2, 0, innerWidth, innerHeight);
+  if (wide) camera.setViewOffset(innerWidth, innerHeight, (364 - 294) / 2, 50, innerWidth, innerHeight);
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 }
@@ -56,12 +56,14 @@ function place(dir) {
   const sphere = box.getBoundingSphere(new THREE.Sphere());
   const room = wide ? Math.max(0.45, (innerWidth - 660) / innerHeight) : camera.aspect;
   const half = THREE.MathUtils.degToRad(camera.fov / 2);
-  const dist = (sphere.radius / Math.sin(half)) * (room < 1 ? 1 / Math.max(room, 0.4) : 1) * (1 + ui.explode * 0.9) * 0.98;
+  const dist = (sphere.radius / Math.sin(half)) * (room < 1 ? 1 / Math.max(room, 0.4) : 1) * 0.92;
   controls.target.copy(sphere.center);
   camera.position.copy(sphere.center).addScaledVector(new THREE.Vector3(...dir).normalize(), dist);
   controls.update();
 }
 const ISO = [-0.75, 0.5, 0.75];
+// Pulled apart, the parts spread along the shaft, so look at it more from the side.
+const SIDE = [-1, 0.35, 0.3];
 
 function load(id) {
   info = MOTORS.find((x) => x.id === id) || MOTORS[0];
@@ -76,7 +78,7 @@ function load(id) {
   history.length = 0;
   shown = 0;
   Object.assign(ui, { explode: 0, step: null, selected: null, body: true });
-  ui.cut = info.build.body === 'tefc';
+  ui.cut = info.build.kind === 'radial';
   $('#explode').value = 0;
   $('#caption').hidden = true;
   $('#slipBox').hidden = !(info.family === 'ind3' || info.id === 'lim');
@@ -174,7 +176,8 @@ function pose(dt) {
     p.visible = visible;
   });
   const arrows = model.group.getObjectByName('field');
-  if (arrows) arrows.visible = ui.field && shown < 0.05 && ui.step === null && !ui.selected;
+  const closed = info.build.body === 'tefc' && ui.body && !ui.cut;
+  if (arrows) arrows.visible = !closed && ui.field && shown < 0.05 && ui.step === null && !ui.selected;
 }
 
 const wave = $('#wave').getContext('2d');
@@ -302,7 +305,9 @@ $('#explode').oninput = (ev) => {
   ui.explode = +ev.target.value;
   ui.step = null;
   $('#caption').hidden = true;
-  place(camera.position.clone().sub(controls.target).toArray());
+  shown = ui.explode;
+  pose(1);
+  place(ui.explode > 0.3 ? SIDE : ISO);
 };
 $('#cut').onclick = () => {
   ui.cut = !ui.cut;
@@ -361,7 +366,7 @@ function partAt(ev) {
   ray.setFromCamera(new THREE.Vector2((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1), camera);
   for (const hit of ray.intersectObject(model.group, true)) {
     const m = hit.object.material;
-    const clipped = ui.cut && m?.clippingPlanes && hit.point.x > 0 && hit.point.y > 0;
+    const clipped = ui.cut && m?.clippingPlanes && hit.point.x < 0 && hit.point.y > 0;
     let o = hit.object;
     let visible = true;
     let part = null;
@@ -411,7 +416,7 @@ document.fonts.ready.then(() => {
       if ('explode' in patch) shown = patch.explode;
       sync();
       pose(1);
-      place(ISO);
+      place(ui.explode > 0.3 ? SIDE : ISO);
     },
     front: () => $('#front').click(),
     assemble: () => $('#assemble').click(),

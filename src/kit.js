@@ -9,7 +9,7 @@ export const NORTH = '#e5484d';
 export const SOUTH = '#2f6fed';
 
 // Quarter cutaway: a fragment goes only when it is past both planes.
-export const cutPlanes = [new THREE.Plane(V(-1, 0, 0), 1e6), new THREE.Plane(V(0, -1, 0), 1e6)];
+export const cutPlanes = [new THREE.Plane(V(1, 0, 0), 1e6), new THREE.Plane(V(0, -1, 0), 1e6)];
 export function setCut(on) {
   cutPlanes.forEach((p) => (p.constant = on ? 0 : 1e6));
 }

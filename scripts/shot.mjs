@@ -42,8 +42,12 @@ await page.evaluate(() => window.__app.front());
 await shot('hero-front');
 await page.evaluate(() => window.__app.assemble());
 await shot('hero-assembly');
+await page.evaluate(() => { for (let i = 0; i < 11; i++) document.querySelector('#next').click(); });
+await shot('hero-assembly-mid');
 
 await page.setViewportSize({ width: 390, height: 780 });
+// Without a live loop the resize event needs a moment to arrive.
+await page.waitForTimeout(1500);
 await page.evaluate(() => window.__app.load('im-cage'));
 await shot('phone');
 

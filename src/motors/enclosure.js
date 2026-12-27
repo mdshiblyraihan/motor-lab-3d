@@ -1,15 +1,17 @@
 // The body of an industrial (TEFC) motor, and a lighter open frame for the other types.
 import * as THREE from 'three';
-import { M, V, TAU, PHASE, mesh, box, cyl, ring, arc, polar, textPlate, tube } from '../kit.js';
+import { M, V, cutPlanes, TAU, PHASE, mesh, box, cyl, ring, arc, polar, textPlate, tube } from '../kit.js';
 import { YOKE, LEN } from './stators.js';
 
 const FRAME_LEN = 3.2;
 const END = FRAME_LEN / 2;
 
 function bolts(parent, radius, z, count = 4, offset = Math.PI / 4) {
+  const material = M.steel();
+  material.clippingPlanes = cutPlanes;
+  material.clipIntersection = true;
   for (let i = 0; i < count; i++) {
     const a = offset + (i / count) * TAU;
-    const material = M.steel();
     const head = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 6).rotateX(Math.PI / 2), material, polar(radius, a, z), parent);
     head.rotation.z = a;
   }
@@ -83,11 +85,13 @@ export function tefc(m, { spin, plate }) {
     box(YOKE + 0.1, 0.07, 0.06, cm, polar((YOKE + 0.4) / 2, a, -END - 0.98), cover).rotation.z = a;
   }
 
+  const boxMat = M.frame();
+  boxMat.clippingPlanes = null;
   const tb = m.part('terminalBox', 'টার্মিনাল বক্স', 'Terminal box', 'সাপ্লাই কেবল আর ওয়াইন্ডিংয়ের প্রান্তের সংযোগস্থল।', V(0, 3.3, 0));
   const top = YOKE + 0.42;
-  box(1.45, 0.1, 1.45, mt, V(0, YOKE + 0.16, 0.1), tb);
+  box(1.45, 0.1, 1.45, boxMat, V(0, YOKE + 0.16, 0.1), tb);
   for (const [w, h, d, x, z] of [[1.45, 0.55, 0.1, 0, 0.775], [1.45, 0.55, 0.1, 0, -0.575], [0.1, 0.55, 1.45, 0.675, 0.1], [0.1, 0.55, 1.45, -0.675, 0.1]]) {
-    box(w, h, d, mt, V(x, top, z), tb);
+    box(w, h, d, boxMat, V(x, top, z), tb);
   }
   const gland = cyl(0.19, 0.34, M.plastic(), V(0.86, top, 0.1), tb, 8);
   gland.rotation.y = Math.PI / 2;
@@ -109,12 +113,14 @@ export function tefc(m, { spin, plate }) {
   for (const x of [-0.32, 0, 0.32]) box(0.1, 0.03, 0.02, M.brass(), V(x, YOKE + 0.6, -0.12), block).scale.x = 3;
 
   const lid = m.part('lid', 'টার্মিনাল বক্সের ঢাকনা', 'Terminal box lid', 'গ্যাসকেটসহ ঢাকনা, ভেতরে পানি-ধুলা ঢুকতে দেয় না।', V(0, 6.2, 0));
-  box(1.52, 0.13, 1.52, M.cover(), V(0, top + 0.34, 0.1), lid);
+  const lidMat = M.cover();
+  lidMat.clippingPlanes = null;
+  box(1.52, 0.13, 1.52, lidMat, V(0, top + 0.34, 0.1), lid);
   for (const x of [-0.6, 0.6]) for (const z of [-0.5, 0.7]) cyl(0.07, 0.08, M.steel(), V(x, top + 0.44, z), lid, 6).rotation.x = Math.PI / 2;
 
   const np = m.part('nameplate', 'নেমপ্লেট', 'Nameplate', 'ভোল্টেজ, কারেন্ট, kW, rpm, ফ্রিকোয়েন্সি, কানেকশন ও ইনসুলেশন ক্লাস লেখা থাকে। মোটর লাগানোর আগে এটাই পড়তে হয়।', V(-3.4, 0, 0));
   const label = textPlate(plate, 1.35, 0.82);
-  label.position.set(-YOKE - 0.4, 0.1, 0);
+  label.position.set(-YOKE - 0.4, -0.52, 0);
   label.rotation.y = -Math.PI / 2;
   np.add(label);
 }
