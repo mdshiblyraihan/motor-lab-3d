@@ -134,6 +134,12 @@ function brushed(m, o) {
   }
   const spin = R.shaftAssembly(m, { bearingZ: 1.95 });
   const arm = R.armature(m, spin, { coreless: o.coreless });
+  if (o.field === 'repulsion') {
+    // Brushes joined to each other and set off the field axis.
+    const br = m.parts.find((x) => x.name === 'brushes');
+    tube([V(1.6, 0, -2.5), V(1.1, -1.2, -2.7), V(0, -1.6, -2.75), V(-1.1, -1.2, -2.7), V(-1.6, 0, -2.5)], 0.045, M.copper(), br, false, 40);
+    br.rotation.z = 0.35;
+  }
   if (o.coreless) {
     const core = m.part('innerCore', 'স্থির ভেতরের চুম্বক/কোর', 'Stationary inner core', 'ঝুড়ির ভেতরে স্থির থাকে, ঘোরে না।', V(0, 0, 3.4));
     ring(BORE - 0.16, R.SHAFT + 0.03, LEN * 0.8, M.dark(), null, core, 0.02);
@@ -159,6 +165,7 @@ function connectionPanel(m, type) {
     shunt: ['SHUNT', 'ফিল্ড — আর্মেচারের সমান্তরালে'],
     compound: ['COMPOUND', 'সিরিজ + শান্ট দুটোই'],
     separate: ['SEPARATELY EXCITED', 'ফিল্ডের আলাদা সাপ্লাই'],
+    repulsion: ['REPULSION', 'ব্রাশ শর্ট, সাপ্লাই শুধু স্টেটরে'],
   }[type];
   const g = m.part('connection', 'ফিল্ড কানেকশন', 'Field connection', 'ফিল্ড আর আর্মেচার কীভাবে যুক্ত, তার ওপরই টর্ক-গতির চরিত্র নির্ভর করে।', V(0, 2.2, 0));
   const plate = textPlate(text, 2.2, 0.8);
