@@ -40,6 +40,7 @@ if (thumbs) {
       const n = await page.evaluate(([i, m]) => window.__app.show(i, m), [id, mode]);
       if (!n) errors.push(`${current}: no parts`);
       await shot(`${id}-${mode}`);
+      if (mode === 'inside') console.log(id, await page.evaluate(() => window.__app.triangles()), 'triangles');
     }
     current = `${id} open`;
     await page.evaluate((i) => window.__app.show(i, 'open'), id);

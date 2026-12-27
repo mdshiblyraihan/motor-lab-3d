@@ -69,16 +69,21 @@ function castShield(m, id, z, dir, { R = 2.02, ribs = 8, screws = 4 } = {}) {
   return g;
 }
 
-function seal(m, z) {
+function seal(m, z, cap = M.cover()) {
   const g = m.part('seal', 'বিয়ারিং কভার ও সিল', 'Bearing cap and seal', 'ধুলা-পানি আটকায়, গ্রিজ ভেতরে রাখে।');
-  lathe([[0.25, z - 0.03], [0.25, z + 0.06], [0.42, z + 0.06], [0.5, z], [0.5, z - 0.03]], M.plastic(), g, 0.02, 64);
+  // A cap over the bearing seat, and the black rubber lip that rides on the shaft.
+  lathe([[0.4, z - 0.035], [0.4, z + 0.05], [0.6, z + 0.05], [0.68, z], [0.68, z - 0.035]], cap, g, 0.02, 72);
+  lathe([[0.242, z - 0.03], [0.242, z + 0.07], [0.33, z + 0.075], [0.41, z + 0.055], [0.41, z - 0.03]], M.plastic(), g, 0.02, 64);
 }
 
-function nameplate(m, lines, r, a = Math.PI + 0.27) {
+function nameplate(m, lines, r, a = Math.PI + 0.27, drop = 0) {
   const np = m.part('nameplate', 'নেমপ্লেট', 'Nameplate', 'ভোল্টেজ, কারেন্ট, kW, rpm, ফ্রিকোয়েন্সি, কানেকশন ও ইনসুলেশন ক্লাস লেখা থাকে। মোটর লাগানোর আগে এটাই পড়তে হয়।');
   const g = new THREE.Group();
   g.rotation.z = a;
+  g.position.y = -drop;
   np.add(g);
+  // On a finned body the plate sits on a pad cast between the fins.
+  if (drop) box(0.5, 0.9, 1.5, M.frame(false), V(r - 0.29, 0, 0), g);
   box(0.05, 0.82, 1.4, M.zinc(), V(r - 0.026, 0, 0), g);
   const label = textPlate(lines, 1.34, 0.76, '#e4e7e9', '#1b232d');
   label.geometry.rotateZ(Math.PI);
@@ -199,7 +204,7 @@ function finned(m, { spin, lines, box: withBox = true, fan = true }) {
     }
   }
   if (withBox) terminalBox(m);
-  nameplate(m, lines, 2.4, Math.PI + 0.12);
+  nameplate(m, lines, 2.42, Math.PI, 0.5);
 }
 
 /** Pressed-steel fractional-horsepower motor: smooth shell, domed ends with louvres. */
@@ -227,7 +232,7 @@ function barrel(m, { lines }) {
     }
   }
   feet(m, 1.0, 2.5);
-  seal(m, 2.03);
+  seal(m, 2.03, M.alu(true));
   nameplate(m, lines, 2.05);
 }
 
@@ -276,7 +281,7 @@ function square(m, { lines, laminated = false, servo = false }) {
       s.add(b);
     }
   }
-  seal(m, 2.14);
+  seal(m, 2.14, M.alu(true));
   if (servo) {
     const e = m.part('encoderCover', 'এনকোডার কভার', 'Encoder cover', 'এনকোডারকে ধুলা ও তেল থেকে বাঁচায়।');
     const c = rrect(2.9, 2.9, 0.45);
@@ -343,7 +348,7 @@ function can(m, { end = 2.0, r = BORE + 0.55, inner = 1.05 }) {
     lathe(p.map(([a, z]) => [a, d * z]), M.zinc(true), s, 0.06);
     s.traverse((o) => o.material?.userData.face?.set(look.section));
   }
-  seal(m, end + 0.34);
+  seal(m, end + 0.34, M.zinc(true));
 }
 
 const STYLES = { finned, barrel, square, drum, can };

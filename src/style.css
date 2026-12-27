@@ -67,7 +67,7 @@ h1 { margin: 0; font-size: 36px; line-height: 1.25; font-weight: 700; }
 #leaders line { stroke: var(--soft); stroke-width: 1; }
 #leaders .axis { stroke: var(--paint); stroke-dasharray: 18 5 3 5; }
 #leaders circle { fill: var(--paint); }
-#labels button { position: fixed; transform: translateX(-50%); font-size: 15px; font-weight: 700; white-space: nowrap; line-height: 1.4; padding: 0 4px; }
+#labels button { position: fixed; transform: translateX(-50%); font-size: 15px; font-weight: 700; white-space: nowrap; line-height: 1.4; padding: 0 4px; background: #dfe4e8d9; border-radius: 3px; }
 #labels button:hover, #labels button.on { color: var(--paint); }
 #tip { position: fixed; pointer-events: none; background: var(--ink); color: #fff; padding: 3px 10px; border-radius: 3px; font-size: 14px; z-index: 5; }
 

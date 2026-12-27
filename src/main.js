@@ -124,7 +124,7 @@ addEventListener('resize', () => {
 let thumbRegion = null;
 function region() {
   if (thumbRegion) return thumbRegion;
-  if (phone()) return { l: 14, r: 14, t: 78, b: ui.mode === 'work' ? 70 : 18 };
+  if (phone()) return { l: 14, r: 14, t: $('#title').offsetTop + $('#title').offsetHeight + 6, b: ui.mode === 'work' ? 70 : 18 };
   if (ui.mode === 'open') return { l: 70, r: 70, t: 236, b: 200 };
   if (ui.mode === 'work') return { l: 60, r: 440, t: 116, b: info.build.kind === 'radial' ? 84 : 210 };
   return { l: 50, r: 430, t: 116, b: 92 };
@@ -161,15 +161,7 @@ function frame(jump = false) {
       if (!o.geometry || o.name === 'cable' || o.userData.liveOnly) return;
       const at = o.geometry.attributes.position;
       const step = Math.max(1, Math.floor(at.count / 40));
-      const m4 = new THREE.Matrix4();
-      for (const k of o.isInstancedMesh ? [0, o.count - 1] : [-1]) {
-        if (k >= 0) o.getMatrixAt(k, m4);
-        for (let i = 0; i < at.count; i += step) {
-          const v = new THREE.Vector3().fromBufferAttribute(at, i);
-          if (k >= 0) v.applyMatrix4(m4);
-          pts.push(v.applyMatrix4(o.matrixWorld));
-        }
-      }
+      for (let i = 0; i < at.count; i += step) pts.push(new THREE.Vector3().fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld));
     }));
     pts.forEach((p) => box.expandByPoint(p));
   }
@@ -461,13 +453,19 @@ function drawLabels() {
   const b = px(new THREE.Vector3(0, 0, 14));
   out += `<line class="axis" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`;
   tags.forEach((t) => ([t.x, t.y] = px(t.at)));
+  const spill = [];
   for (const top of [true, false]) {
-    const lane = tags.filter((t) => t.top === top).sort((p, q) => p.x - q.x);
+    const lane = [...tags.filter((t) => t.top === top), ...(top ? [] : spill)].sort((p, q) => p.x - q.x);
     const ends = [];
     for (const t of lane) {
       // First row with room; rows are 30 px apart, going away from the motor.
       let row = ends.findIndex((e) => t.x - t.w / 2 > e + 14);
       if (row < 0) row = ends.length;
+      // Never climb into the title: the rest goes below.
+      if (top && row > 3) {
+        spill.push(t);
+        continue;
+      }
       ends[row] = t.x + t.w / 2;
       const y = top ? r.t - 24 - row * 30 : size.h - r.b + 6 + row * 30;
       t.b.style.left = `${t.x}px`;
@@ -709,6 +707,7 @@ Promise.all([document.fonts.load('700 20px Manrope'), document.fonts.load('700 2
   if (!still) requestAnimationFrame(tick);
   window.__app = {
     ids: MOTORS.map((x) => x.id),
+    triangles: () => renderer.info.render.triangles,
     show(id, mode) {
       load(id, mode, true);
       return model.parts.length;

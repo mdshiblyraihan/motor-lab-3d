@@ -1,7 +1,6 @@
 // Shared materials and geometry. Every motor is drawn from code; the shaft is the Z axis.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const TAU = Math.PI * 2;
@@ -46,9 +45,53 @@ function castGrain() {
   }
   grain = new THREE.CanvasTexture(c);
   grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-  grain.repeat.set(1.1, 1.1);
+  grain.repeat.set(2, 2);
   grain.userData.shared = true;
   return grain;
+}
+
+/** Grey strip of fine lines: 'stack' = lamination edges, 'wire' = strands laid side by side. */
+const strips = {};
+function strip(kind) {
+  if (strips[kind]) return strips[kind];
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  if (kind === 'stack') {
+    x.fillStyle = '#e4e4e4';
+    x.fillRect(0, 0, 256, 256);
+    for (const [h, a] of [[2, 0.22], [6, 0.1], [22, 0.07]]) {
+      for (let y = 0; y < 256; y += h) {
+        x.fillStyle = rnd() > 0.5 ? `rgba(255,255,255,${a * rnd() * 1.6})` : `rgba(0,0,0,${a * rnd() * 1.6})`;
+        x.fillRect(0, y, 256, h);
+      }
+    }
+  } else {
+    x.fillStyle = '#2c2c2c';
+    x.fillRect(0, 0, 256, 256);
+    const rows = 18;
+    for (let i = 0; i < rows; i++) {
+      const [y, p, a] = [((i + 0.5) / rows) * 256, rnd() * TAU, 2 + rnd() * 5];
+      const shade = 170 + rnd() * 60;
+      for (const [w, v] of [[13, shade * 0.6], [8, shade], [3, 255]]) {
+        x.strokeStyle = `rgb(${v},${v},${v})`;
+        x.lineWidth = w;
+        for (const o of [-256, 0, 256]) {
+          x.beginPath();
+          for (let k = -8; k <= 264; k += 8) x.lineTo(k, o + y + a * Math.sin((k / 256) * TAU + p));
+          x.stroke();
+        }
+      }
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.userData.shared = true;
+  return (strips[kind] = t);
 }
 
 /**
@@ -65,7 +108,7 @@ export function mat(color, { metal = 0.6, rough = 0.42, cut = false, opacity = 1
   }
   if (cast) {
     m.bumpMap = castGrain();
-    m.bumpScale = 1.1;
+    m.bumpScale = 0.4;
   }
   m.clipShadows = true;
   const face = new THREE.Color(section || color);
@@ -122,6 +165,13 @@ export const M = {
   south: () => mat('#a9adb3', { metal: 0.95, rough: 0.3, phase: SOUTH }),
   // Enamelled copper in real life, phase colour in the principle view.
   winding: (c) => mat('#8a4526', { metal: 0.55, rough: 0.27, phase: c, section: '#c98352' }),
+  // The laced bundle of end turns: hundreds of enamelled strands lying side by side.
+  bundle: () => {
+    const m = mat('#b0602f', { metal: 0.45, rough: 0.36, cut: true, section: '#a55f38' });
+    m.map = m.bumpMap = strip('wire');
+    m.bumpScale = 2;
+    return m;
+  },
   cable: (c) => mat(c, { metal: 0, rough: 0.5 }),
 };
 
@@ -180,8 +230,12 @@ export function lathe(points, material, parent, fillet = 0.05, seg = 96) {
   }
   pts.push(pts[0].clone());
   const g = new THREE.LatheGeometry(pts, seg);
+  // Texture runs in real lengths: round the shaft, and along the outline.
   const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 5);
+  const round = Math.round(TAU * Math.max(...vec.map((p) => p.x)));
+  const run = [0];
+  for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * round, run[i % pts.length]);
   g.rotateX(Math.PI / 2);
   return mesh(outward(g), material, null, parent);
 }
@@ -224,9 +278,51 @@ export function cyl(r, len, material, pos, parent, seg = 48, open = false) {
   return mesh(g, material, pos, parent);
 }
 
-/** Curves shade as curves, real corners stay sharp. */
-function smooth(g) {
-  return g.attributes.position.count < 30000 ? toCreasedNormals(g, 0.45) : g;
+/**
+ * Curves shade as curves, real corners stay sharp. Big faces weigh more than the
+ * slivers of a bevel, and end faces stay perfectly flat.
+ */
+function smooth(source, crease = 0.5) {
+  const g = source.index ? source.toNonIndexed() : source;
+  const p = g.attributes.position;
+  const n = p.count / 3;
+  const face = new Float32Array(n * 3);
+  const unit = new Float32Array(n * 3);
+  const near = new Map();
+  const keys = new Array(p.count);
+  const [a, b, c] = [V(), V(), V()];
+  for (let t = 0; t < n; t++) {
+    a.fromBufferAttribute(p, t * 3);
+    b.fromBufferAttribute(p, t * 3 + 1);
+    c.fromBufferAttribute(p, t * 3 + 2);
+    b.sub(a);
+    c.sub(a);
+    b.cross(c).toArray(face, t * 3);
+    b.normalize().toArray(unit, t * 3);
+    for (let k = t * 3; k < t * 3 + 3; k++) {
+      const key = `${Math.round(p.getX(k) * 1e4)},${Math.round(p.getY(k) * 1e4)},${Math.round(p.getZ(k) * 1e4)}`;
+      keys[k] = key;
+      if (near.has(key)) near.get(key).push(t);
+      else near.set(key, [t]);
+    }
+  }
+  const limit = Math.cos(crease);
+  const out = new Float32Array(p.count * 3);
+  for (let k = 0; k < p.count; k++) {
+    const t = Math.floor(k / 3) * 3;
+    const [x, y, z] = [unit[t], unit[t + 1], unit[t + 2]];
+    if (Math.abs(z) > 0.999) {
+      out[k * 3 + 2] = Math.sign(z);
+      continue;
+    }
+    a.set(0, 0, 0);
+    for (const o of near.get(keys[k])) {
+      if (x * unit[o * 3] + y * unit[o * 3 + 1] + z * unit[o * 3 + 2] > limit) a.add(b.fromArray(face, o * 3));
+    }
+    a.normalize().toArray(out, k * 3);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+  return g;
 }
 
 function extrude(shape, depth, bevel = 0) {
@@ -291,18 +387,23 @@ export function plateShape(outer, inner) {
   return shape;
 }
 
-/** A stack of thin laminations, so the core reads as real electrical steel. */
-export function laminations(shape, length, material, parent, count = 44, skew = 0) {
-  const pitch = length / count;
-  const g = smooth(new THREE.ExtrudeGeometry(shape, { depth: pitch * 0.93, bevelEnabled: false, curveSegments: 48 }));
-  const inst = new THREE.InstancedMesh(g, material, count);
-  const m = new THREE.Matrix4();
-  for (let i = 0; i < count; i++) {
-    m.makeRotationZ(skew * (i / (count - 1) - 0.5)).setPosition(0, 0, -length / 2 + i * pitch);
-    inst.setMatrixAt(i, m);
+/** A pressed and ground stack of laminations: one solid with the sheet edges as fine lines. */
+export function laminations(shape, length, material, parent, skew = 0) {
+  const raw = new THREE.ExtrudeGeometry(shape, { depth: length, steps: skew ? 10 : 1, bevelEnabled: false, curveSegments: 20 });
+  raw.translate(0, 0, -length / 2);
+  if (skew) {
+    const p = raw.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = (p.getZ(i) / length) * skew;
+      const [x, y] = [p.getX(i), p.getY(i)];
+      p.setXY(i, x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a));
+    }
   }
-  parent.add(inst);
-  return inst;
+  const g = smooth(raw);
+  const [uv, nor] = [g.attributes.uv, g.attributes.normal];
+  for (let i = 0; i < uv.count; i++) if (Math.abs(nor.getZ(i)) > 0.999) uv.setXY(i, 0, 0.5);
+  material.map = strip('stack');
+  return mesh(g, material, null, parent);
 }
 
 /** Semi-closed slots: a narrow mouth at the bore that opens into a wide pocket for the coil. */
@@ -365,7 +466,7 @@ export function slotCoil(r, a1, a2, halfLen, bulge, material, parent, wire = 0.0
 }
 
 /** Turns wound round a radial tooth that points at angle a, between radius r0 and r1. */
-export function toothCoil(a, r0, r1, width, length, material, parent, turns = 5, layers = 1) {
+export function toothCoil(a, r0, r1, width, length, material, parent, turns = 5, layers = 1, curved = false) {
   const g = new THREE.Group();
   const wire = Math.min((r1 - r0) / (turns * 2), 0.06);
   for (let n = 0; n < layers; n++) {
@@ -376,6 +477,8 @@ export function toothCoil(a, r0, r1, width, length, material, parent, turns = 5,
       const l = length / 2 + grow;
       const c = Math.min(w, l) * 0.35;
       const p = [V(r, -w, -l + c), V(r, -w, l - c), V(r, -w + c, l), V(r, w - c, l), V(r, w, l - c), V(r, w, -l + c), V(r, w - c, -l), V(r, -w + c, -l)];
+      // Field coils of two-pole machines are bent to lie along the yoke.
+      if (curved) p.forEach((q) => q.copy(polar(r, q.y / r, q.z)));
       tube(p, wire, material, g, true, 56, 6);
     }
   }
@@ -604,7 +707,7 @@ export function lengthen(m, by, rigid = []) {
   const mid = 0.9;
   const f = (z) => (Math.abs(z) < mid ? z * (1 + by / mid) : z + Math.sign(z) * by);
   m.group.updateMatrixWorld(true);
-  const [v, inv, im, p, q, sc] = [V(), new THREE.Matrix4(), new THREE.Matrix4(), V(), new THREE.Quaternion(), V()];
+  const [v, inv] = [V(), new THREE.Matrix4()];
   for (const part of m.parts) {
     if (rigid.includes(part.name)) {
       const c = new THREE.Box3().setFromObject(part).getCenter(V()).z;
@@ -613,19 +716,6 @@ export function lengthen(m, by, rigid = []) {
     }
     part.traverse((o) => {
       if (!o.geometry || o.userData.liveOnly) return;
-      if (o.isInstancedMesh) {
-        for (let i = 0; i < o.count; i++) {
-          o.getMatrixAt(i, im);
-          im.decompose(p, q, sc);
-          const z = p.z;
-          p.z = f(z);
-          sc.z *= Math.abs(z) < mid ? 1 + by / mid : 1;
-          o.setMatrixAt(i, im.compose(p, q, sc));
-        }
-        o.instanceMatrix.needsUpdate = true;
-        o.computeBoundingSphere();
-        return;
-      }
       inv.copy(o.matrixWorld).invert();
       const pos = o.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) {

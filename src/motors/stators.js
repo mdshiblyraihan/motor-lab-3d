@@ -1,5 +1,5 @@
 // Stators: distributed slot windings, salient poles with coils, permanent magnets.
-import { M, V, semiClosed, tube, TAU, PHASE, NORTH, SOUTH, arc, ring, plateShape, toothed, laminations, slotCoil, toothCoil, polar, box, glow, mesh, markMaterial, markDisc, setMark } from '../kit.js';
+import { M, V, lathe, semiClosed, tube, TAU, PHASE, NORTH, SOUTH, arc, ring, plateShape, toothed, laminations, slotCoil, toothCoil, polar, box, glow, mesh, markMaterial, markDisc, setMark } from '../kit.js';
 import * as THREE from 'three';
 
 export const BORE = 1.2;
@@ -61,11 +61,21 @@ export function slottedStator(m, { slots = 36, coils, explodeCore = V(), colors 
   coils.forEach((c, i) => {
     materials[c.phase] ||= M.winding(colors[c.phase]);
     const layer = ['R', 'Y', 'B', 'AUX'].indexOf(c.phase);
-    slotCoil(BORE + 0.23, c.a1, c.a2, LEN / 2 + 0.1, 0.1 + (layer % 3) * 0.1 + (i % 3) * 0.018,
+    slotCoil(BORE + 0.23, c.a1, c.a2, LEN / 2 + 0.1, 0.06 + (layer % 3) * 0.07 + (i % 3) * 0.015,
       materials[c.phase], winding, 0.04, BORE + 0.2 + (layer % 3) * 0.05 + (i % 3) * 0.02);
   });
   Object.values(materials).forEach((x) => (x.userData.cut = true));
-  // End turns are laced into one tight ring with cotton cord.
+  // End turns are pressed into one tight ring and laced with cotton cord.
+  for (const d of [1, -1]) {
+    const [r, z, w, h] = [BORE + 0.275, d * (LEN / 2 + 0.27), 0.235, 0.165];
+    const outline = [];
+    for (let k = 0; k < 14; k++) {
+      const t = (k / 14) * TAU;
+      const bulge = 1 / (Math.abs(Math.cos(t)) ** 3 + Math.abs(Math.sin(t)) ** 3) ** (1 / 3);
+      outline.push([r + w * bulge * Math.cos(t), z + h * bulge * Math.sin(t)]);
+    }
+    lathe(outline, M.bundle(), winding, 0.03, 120);
+  }
   const cord = M.cord();
   const loops = coils.length > 12 ? 44 : 30;
   for (const d of [1, -1]) {
@@ -74,7 +84,7 @@ export function slottedStator(m, { slots = 36, coils, explodeCore = V(), colors 
       const pts = [];
       for (let k = 0; k < 10; k++) {
         const t = (k / 10) * TAU;
-        pts.push(polar(BORE + 0.255 + 0.2 * Math.cos(t), a + 0.035 * Math.sin(t + i), d * (LEN / 2 + 0.33 + 0.2 * Math.sin(t))));
+        pts.push(polar(BORE + 0.275 + 0.262 * Math.cos(t), a + 0.03 * Math.sin(t + i), d * (LEN / 2 + 0.27 + 0.19 * Math.sin(t))));
       }
       tube(pts, 0.013, cord, winding, true, 26, 5);
     }
@@ -121,7 +131,7 @@ export function salientStator(m, { count, coil = true, colorOf, teeth = 0, poleA
       }
     }
     const material = M.winding(coil ? colorOf?.(i) || '#c8772f' : '#c8772f');
-    if (coil) toothCoil(a, BORE + (teeth ? 0.24 : 0.15), YOKE - 0.25, w, LEN * 0.8, material, coils, 4, count < 3 ? 7 : count < 5 ? 5 : 3);
+    if (coil) toothCoil(a, BORE + (teeth ? 0.24 : 0.15), YOKE - 0.25, w, LEN * 0.8, material, coils, 4, count < 3 ? 6 : count < 5 ? 5 : 3, count < 3);
     poles.push({ a, material });
   }
   return { poles, core, coils };

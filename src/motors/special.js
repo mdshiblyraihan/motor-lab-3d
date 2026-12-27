@@ -20,9 +20,17 @@ function arrow(parent, color, head = 0.18) {
   };
 }
 
-function base(m, w, d, y = -2) {
+function base(m, w, d, y = -2, cradle = null) {
   const g = m.part('base', 'বেস', 'Base', 'সব অংশ যার ওপর বসানো।', V(0, -2.5, 0));
   plate(rrect(w, d, 0.18), 0.2, mat('#2d3238', { metal: 0.2, rough: 0.6 }), V(0, y, 0), g, 0.03).rotation.x = Math.PI / 2;
+  if (!cradle) return;
+  // A saddle that carries a round body.
+  const s = new THREE.Shape();
+  s.absarc(0, 0, cradle.r, -PI / 2 - 0.6, -PI / 2 + 0.6, false);
+  s.lineTo(cradle.r * 0.72, y + 0.1);
+  s.lineTo(-cradle.r * 0.72, y + 0.1);
+  s.closePath();
+  plate(s, cradle.len, mat('#2d3238', { metal: 0.2, rough: 0.6 }), V(0, 0, cradle.z), g, 0.02);
 }
 
 /** Flat three-phase primary under a moving secondary (LIM) or magnet track mover (LSM). */
@@ -89,11 +97,18 @@ function axial() {
     const a = (i / 12) * TAU;
     const material = M.winding([PHASE.R, PHASE.Y, PHASE.B][i % 3]);
     const g = new THREE.Group();
-    for (let k = 0; k < 6; k++) {
-      const t = mesh(new THREE.TorusGeometry(0.29 - (k % 2) * 0.06, 0.035, 8, 3 * 8), material, V(0, 0, -0.18 + k * 0.072), g);
-      t.scale.set(1.25, 1, 1);
+    // Flat wedge-shaped coils that fill the disc, as in real pancake motors.
+    for (let layer = 0; layer < 5; layer++) {
+      for (let n = 0; n < 4; n++) {
+        const t = n * 0.05;
+        const [x0, x1] = [0.98 + t, 1.82 - t];
+        const half = (x) => x * Math.tan(PI / 12) - 0.035 - t;
+        const [h0, h1] = [Math.max(half(x0), 0.02), half(x1)];
+        const c = 0.05;
+        tube([V(x0, -h0 + 0.01, 0), V(x0 + c, -h0 - 0.02, 0), V(x1 - c, -h1, 0), V(x1, -h1 + c, 0), V(x1, h1 - c, 0), V(x1 - c, h1, 0), V(x0 + c, h0 + 0.02, 0), V(x0, h0 - 0.01, 0)], 0.026, material, g, true, 44, 6)
+          .position.z = (layer - 2) * 0.054;
+      }
     }
-    g.position.copy(polar(1.4, a));
     g.rotation.z = a;
     stator.add(g);
     coils.push({ material, k: i % 3, ph: 'RYB'[i % 3] });
@@ -268,7 +283,7 @@ function voicecoil(o) {
   const marks = m.part('fieldMarks', 'বলের দিক', 'Force direction', 'কয়েল যে দিকে ঠেলা খাচ্ছে।');
   marks.userData.liveOnly = true;
   const force = arrow(marks, '#111827', 0.3);
-  base(m, 4, 3.6, -2.6);
+  base(m, 4, 3.6, -2.6, { r: 1.72, z: -0.45, len: 1.1 });
   m.onUpdate((s) => {
     const i = cos(s.e * (o.lra ? 3 : 2));
     glow(material, i, i >= 0 ? NORTH : SOUTH);
@@ -407,7 +422,7 @@ function vibration() {
   const mass = m.part('mass', 'অসম ওজন (এক্সেন্ট্রিক)', 'Eccentric mass', 'ভার এক পাশে, তাই ঘুরলে কেন্দ্রাতিগ বল চারদিকে ঝাঁকুনি দেয়।', V(0, 0, 3), spin);
   const half = arc(1.0, 0.09, -PI / 2, PI / 2, 0.65, M.brass(), mass, 0.03);
   half.position.z = 1.45;
-  base(m, 2.6, 2.6, -1.8);
+  base(m, 2.6, 2.6, -1.8, { r: 0.97, z: -0.7, len: 1.3 });
   m.onUpdate((s) => {
     const a = s.e * 3;
     spin.rotation.z = a;

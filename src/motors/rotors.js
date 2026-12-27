@@ -48,19 +48,20 @@ export function cageRotor(m, spin, { bars = 28, double = false, skew = 0.22, exp
       plateOutline.holes.push(h);
     }
   }
-  laminations(plateOutline, LEN, M.rotorLam(), core, 60, skew);
+  laminations(plateOutline, LEN, M.rotorLam(), core, skew);
 
   const cage = m.part('cage', 'স্কুইরেল কেজ (বার ও এন্ড রিং)', 'Squirrel cage: bars and end rings',
     'অ্যালুমিনিয়াম বা তামার বার, দুই মাথায় রিং দিয়ে শর্ট করা। বাইরে থেকে কোনো তার নেই; ঘূর্ণায়মান ক্ষেত্র থেকেই বারে কারেন্ট আবেশিত হয়। বার সামান্য বাঁকা (skew) রাখা হয় যাতে শব্দ ও cogging কমে।',
     explode.clone().add(V(0, 2.9, 0)), spin);
   const list = [];
+  const seam = mat('#b9b2a2', { metal: 0.9, rough: 0.4 });
   for (const [r, thick, material] of rows) {
     for (let i = 0; i < bars; i++) {
       const a = (i / bars) * TAU;
       const path = (rr, len) => Array.from({ length: 9 }, (_, k) => polar(rr, a + skew * (k / 8 - 0.5), (k / 8 - 0.5) * len));
       const mt = material();
       tube(path(r, LEN + 0.16), thick, mt, cage, false, 24);
-      if (r === rows[0][0]) tube(path(RR - 0.004, LEN), 0.009, mt, cage, false, 16, 5);
+      if (r === rows[0][0]) tube(path(RR - 0.004, LEN), 0.0065, seam, cage, false, 16, 5);
       list.push({ a, material: mt });
     }
   }
@@ -245,7 +246,7 @@ export function hybridRotor(m, spin, { explode = V() }) {
     caps.add(g);
     const paint = M.rotorLam();
     paint.color.set(color);
-    laminations(plateShape(toothed(RR, RR - 0.09, teeth, 0.5, off), SHAFT), LEN * 0.36, paint, g, 10);
+    laminations(plateShape(toothed(RR, RR - 0.09, teeth, 0.5, off), SHAFT), LEN * 0.36, paint, g);
   });
   const mag = m.part('magnets', 'অক্ষ বরাবর চুম্বক', 'Axial magnet', 'দুই ক্যাপের মাঝে চাকতি চুম্বক, শ্যাফট বরাবর চুম্বকিত।', explode.clone().add(V(0, 2.9, 0)), spin);
   ring(0.7, SHAFT, 0.36, M.dark(), null, mag, 0.02);
