@@ -5,6 +5,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const thumbs = process.argv[2] === 'thumbs';
+const SHARDS = 4;
+const shard = Number(process.env.SHARD ?? 0);
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
 page.setDefaultTimeout(240000);
@@ -31,7 +33,7 @@ if (thumbs) {
     await page.screenshot({ path: `shots/${name}.jpg`, type: 'jpeg', quality: 84 });
   };
   const hero = 'im-cage';
-  for (const id of ids) {
+  for (const id of ids.filter((_, i) => i % SHARDS === shard)) {
     // Three views each; the main motor gets all five below.
     for (const mode of ['outside', 'inside', 'work']) {
       current = `${id} ${mode}`;
@@ -44,6 +46,7 @@ if (thumbs) {
     await page.evaluate(() => window.__app.render(1));
     if (['im-cage', 'pmdc', 'servo-ac', 'cap-start', 'axial', 'step-hybrid'].includes(id)) await shot(`${id}-open`);
   }
+  if (shard === 0) {
   current = 'principle steps';
   for (const i of [1, 2, 4]) {
     await page.evaluate(([h, k]) => (window.__app.show(h, 'work'), window.__app.teach(k)), [hero, i]);
@@ -63,6 +66,7 @@ if (thumbs) {
     current = `phone ${mode}`;
     await page.evaluate(([h, m]) => (window.__app.resize(), window.__app.show(h, m)), [hero, mode]);
     await shot(`phone-${mode}`);
+  }
   }
 }
 await browser.close();
