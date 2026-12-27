@@ -89,7 +89,7 @@ function rotatingField(m, o) {
     ['R', 'Y', 'B'].forEach((k, n) => stator.current(k, i[n]));
     const psi = axis + (s.dir * s.e) / p;
     lines.set(psi, 1, s.dir);
-    rotor?.induce?.(s.rotor, (a) => cos(p * (a - psi)) * s.dir, Math.min(1, 0.35 + s.slip * 3));
+    rotor?.induce?.(s.rotor, (a) => cos(p * (a - psi)) * s.dir, s.bars === false ? 0 : Math.min(1, 0.45 + s.slip * 3));
     if (rotor?.materials) ['R', 'Y', 'B'].forEach((k, n) => glow(rotor.materials[k], cos(s.e * s.slip - (n * TAU) / 3) * Math.min(1, 0.3 + s.slip * 5), PHASE[k]));
     spin.rotation.z = s.still ? 0 : lag === undefined ? s.rotor : axis + s.rotor - (s.dir * lag * DEG) / p;
     return ['R', 'Y', 'B'].map((k, n) => ({ label: k, color: PHASE[k], v: i[n] }));
@@ -122,7 +122,7 @@ function singlePhase(m, o) {
     lines.set(Math.atan2(y, x) / p, Math.min(1, Math.hypot(x, y)));
     rotor.induce(s.rotor, b, 0.4);
     spin.rotation.z = s.still ? 0 : s.rotor;
-    return [{ label: 'মেইন', color: PHASE.R, v: main }, { label: 'অক্জিলিয়ারি', color: PHASE.AUX, v: aux }];
+    return [{ label: 'মেইন', color: PHASE.R, v: main }, { label: 'স্টার্ট', color: PHASE.AUX, v: aux }];
   });
 }
 
@@ -159,7 +159,7 @@ function brushed(m, o) {
     spin.rotation.z = s.still ? 0 : s.rotor;
     return o.ac
       ? [{ label: 'কারেন্ট', color: PHASE.R, v: ac }, { label: 'টর্ক', color: PHASE.AUX, v: ac * ac }]
-      : [{ label: 'সাপ্লাই DC', color: PHASE.R, v: 0.75 }, { label: 'এক কয়েলের কারেন্ট', color: PHASE.B, v: Math.sign(Math.sin(s.rotor + 0.001)) * 0.6 }];
+      : [{ label: 'সাপ্লাই', color: PHASE.R, v: 0.75 }, { label: 'এক কয়েল', color: PHASE.B, v: Math.sign(Math.sin(s.rotor + 0.001)) * 0.6 }];
   });
 }
 
@@ -267,7 +267,7 @@ const FIXED = {
   fanCover: [0, -6.5], encoderCover: [0, -6.9], encoder: [0, -5.6], shieldNDE: [0, -4.7], frame: [0, -3.4], feet: [-0.9, -3.4], nameplate: [0, -3.4],
   terminalBox: [1.2, -3.4], terminals: [2.0, -3.4], lid: [2.9, -3.4], eyebolt: [1.2, -3.4], connectors: [1.0, -3.4], capStart: [1.3, -3.4], capRun: [1.3, -3.4],
   statorCore: [0, 0.6], yoke: [0, 0.6], insulation: [-3.4, 0.6], winding: [3.6, 0.6], magnets: [3.2, 0.6], innerCore: [0, 2.6],
-  brushes: [0, 7.7], shieldDE: [0, 8.4], seal: [0, 9.2], resistors: [0.8, -3.6],
+  brushes: [0, 7.7], shieldDE: [0, 8.4], seal: [0, 9.2], resistors: [0, -6.5],
 };
 
 export function radial(o) {
@@ -284,6 +284,7 @@ export function radial(o) {
     const [y, z] = p.parent === spin ? ON_SHAFT[p.name] || [0, 5] : FIXED[p.name] || [0, 0];
     p.userData.explode = V(0, y, z);
   }
+  if (o.drive !== 'brushed') shaft.traverse((x) => x.material && (x.material.userData.noClip = false));
   m.spin = spin;
   return m;
 }

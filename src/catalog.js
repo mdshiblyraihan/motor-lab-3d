@@ -268,4 +268,4 @@ for (const x of MOTORS) {
 MOTORS.find((x) => x.id === 'srm').build.plain = true;
 
 /** Paint of each family. */
-export const ENAMEL = { ind3: '#17507a', ind1: '#6f7f80', sync: '#1d5a49', dc: '#7f2b25', elec: '#2c3138', linear: '#48596a', special: '#48596a' };
+export const ENAMEL = { ind3: '#17507a', ind1: '#4d6a70', sync: '#1d5a49', dc: '#7f2b25', elec: '#2c3138', linear: '#48596a', special: '#48596a' };

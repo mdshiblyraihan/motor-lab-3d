@@ -14,7 +14,7 @@ export const SECT = 0.6;
 export const quarter = [new THREE.Plane(V(1, 0, 0), 9), new THREE.Plane(V(0, -1, 0), 9)];
 const slice = [new THREE.Plane(V(0, 0, -1), SECT)];
 const sectionOn = { value: 0 };
-export const look = { live: false, enamel: '#17507a', section: '#cf4530' };
+export const look = { live: false, enamel: '#17507a', section: '#c23b2a' };
 
 /** 0 = closed, 1 = the whole quarter is gone. */
 export function setQuarter(t) {
@@ -102,7 +102,7 @@ export const M = {
   shaft: () => mat('#d6dade', { metal: 1, rough: 0.17, noClip: true }),
   dark: () => mat('#33383e', { metal: 0.6, rough: 0.5 }),
   alu: (cut = false) => mat('#dcdfe2', { metal: 0.9, rough: 0.36, cut, section: cut ? look.section : '#e6e9eb' }),
-  copper: () => mat('#c46a35', { metal: 1, rough: 0.28, section: '#d98a55' }),
+  copper: () => mat('#b8683a', { metal: 1, rough: 0.27, section: '#d18a5c' }),
   brass: () => mat('#cfa64a', { metal: 1, rough: 0.27 }),
   carbon: () => mat('#1d2024', { metal: 0.1, rough: 0.85 }),
   plastic: (c = '#1d2024') => mat(c, { metal: 0, rough: 0.55 }),
@@ -110,7 +110,7 @@ export const M = {
   north: () => mat('#b9bdc2', { metal: 0.95, rough: 0.3, phase: NORTH }),
   south: () => mat('#a9adb3', { metal: 0.95, rough: 0.3, phase: SOUTH }),
   // Enamelled copper in real life, phase colour in the principle view.
-  winding: (c) => mat('#b95f2c', { metal: 0.9, rough: 0.3, phase: c, section: '#d98a55' }),
+  winding: (c) => mat('#ad6035', { metal: 0.95, rough: 0.3, phase: c, section: '#d18a5c' }),
   cable: (c) => mat(c, { metal: 0, rough: 0.5 }),
 };
 
@@ -284,8 +284,8 @@ export function laminations(shape, length, material, parent, count = 30) {
   return inst;
 }
 
-export function tube(points, radius, material, parent, closed = true, segments = 90, sides = 8) {
-  const curve = new THREE.CatmullRomCurve3(points, closed, 'catmullrom', 0.15);
+export function tube(points, radius, material, parent, closed = true, segments = 90, sides = 8, tension = 0.15) {
+  const curve = new THREE.CatmullRomCurve3(points, closed, 'catmullrom', tension);
   return mesh(new THREE.TubeGeometry(curve, segments, radius, sides, closed), material, null, parent);
 }
 
@@ -319,18 +319,19 @@ export function slotCoil(r, a1, a2, halfLen, bulge, material, parent, wire = 0.0
 }
 
 /** Turns wound round a radial tooth that points at angle a, between radius r0 and r1. */
-export function toothCoil(a, r0, r1, width, length, material, parent, turns = 5) {
+export function toothCoil(a, r0, r1, width, length, material, parent, turns = 5, layers = 1) {
   const g = new THREE.Group();
   const wire = Math.min((r1 - r0) / (turns * 2), 0.06);
-  for (let i = 0; i < turns; i++) {
-    const r = r0 + ((i + 0.5) / turns) * (r1 - r0);
-    const w = width / 2 + wire;
-    const l = length / 2 + wire;
-    const p = [
-      V(r, -w, -l * 0.8), V(r, -w, l * 0.8), V(r, -w * 0.6, l), V(r, w * 0.6, l),
-      V(r, w, l * 0.8), V(r, w, -l * 0.8), V(r, w * 0.6, -l), V(r, -w * 0.6, -l),
-    ];
-    tube(p, wire, material, g, true, 48);
+  for (let n = 0; n < layers; n++) {
+    for (let i = 0; i < turns; i++) {
+      const r = r0 + ((i + 0.5) / turns) * (r1 - r0);
+      const grow = wire * (1 + n * 1.9);
+      const w = width / 2 + grow;
+      const l = length / 2 + grow;
+      const c = Math.min(w, l) * 0.35;
+      const p = [V(r, -w, -l + c), V(r, -w, l - c), V(r, -w + c, l), V(r, w - c, l), V(r, w, l - c), V(r, w, -l + c), V(r, w - c, -l), V(r, -w + c, -l)];
+      tube(p, wire, material, g, true, 56, 6);
+    }
   }
   g.rotation.z = a;
   parent.add(g);

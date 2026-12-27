@@ -1,6 +1,6 @@
 // Motors whose shape is not "rotor inside stator".
 import * as THREE from 'three';
-import { Model, V, TAU, PHASE, NORTH, SOUTH, M, glow, mat, mesh, box, cyl, ring, arc, polar, tube, toothCoil, bearing, plate, rrect } from '../kit.js';
+import { Model, V, TAU, PHASE, NORTH, SOUTH, M, glow, mat, mesh, box, cyl, ring, arc, polar, tube, toothCoil, bearing, plate, rrect, look } from '../kit.js';
 import { driver } from './radial.js';
 
 const { cos, sin, PI } = Math;
@@ -418,9 +418,19 @@ function vibration() {
   return m;
 }
 
+// What the quarter cut removes; the rest stays whole.
+const CUT = { voicecoil: ['yoke', 'magnets', 'diaphragm'], axial: ['rotorFront', 'statorCore'], vibration: ['yoke', 'magnets'], ultrasonic: ['rotorCore'], outrunner: ['rotorCore', 'tyre'] };
 const BUILDERS = { linear, axial, outrunner, shaded, voicecoil, ultrasonic, electrostatic, homopolar, vibration };
 export function special(o) {
   const m = BUILDERS[o.shape](o);
-  m.parts.forEach((p) => p.userData.explode.multiplyScalar(0.8));
+  const open = CUT[o.shape] || [];
+  m.parts.forEach((p) => {
+    p.userData.explode.multiplyScalar(0.8);
+    p.traverse((x) => {
+      if (!x.material?.userData.face) return;
+      x.material.userData.cut = open.includes(p.name);
+      if (open.includes(p.name) && p.name !== 'magnets') x.material.userData.face.set(look.section);
+    });
+  });
   return m;
 }

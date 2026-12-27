@@ -81,7 +81,8 @@ function slipRings(m, spin, count, z, explode) {
     const a = Math.PI / 2 + (i - (count - 1) / 2) * 0.5;
     const b = box(0.24, 0.16, 0.1, M.carbon(), polar(0.58, a, z - i * 0.19), brushes);
     b.rotation.z = a;
-    tube([polar(0.7, a, z - i * 0.19), polar(1.1, a, z - i * 0.19 - 0.15), polar(1.55, a, z - i * 0.19 - 0.3)], 0.025, M.cable([PHASE.R, PHASE.Y, PHASE.B][i] || '#333333'), brushes, false, 20);
+    const x = (i - (count - 1) / 2) * 0.42;
+    tube([polar(0.68, a, z - i * 0.19), polar(0.95, a, z - i * 0.19 - 0.25), V(x, 0.3, -3.2), V(x, -1.5, -3.35), V(x, -2.2, -3.4)], 0.03, M.cable([PHASE.R, PHASE.Y, PHASE.B][i] || '#333333'), brushes, false, 40, 8, 0.5);
   }
 }
 
@@ -102,8 +103,8 @@ export function woundRotor(m, spin, { layout, explode = V() }) {
   const res = m.part('resistors', 'বাহ্যিক রেজিস্টর', 'External rotor resistance',
     'ব্রাশ হয়ে রোটর সার্কিটে বাড়তি রেজিস্ট্যান্স যোগ করা যায়। চালুর সময় বেশি রেজিস্ট্যান্সে বেশি টর্ক ও কম কারেন্ট; পরে ধাপে ধাপে শর্ট করা হয়।', V(0, 1.4, -1.5));
   [PHASE.R, PHASE.Y, PHASE.B].forEach((c, i) => {
-    for (let k = 0; k < 9; k++) ring(0.14, 0.09, 0.035, M.winding(c), V((i - 1) * 0.42, 2.2, -2.2 - k * 0.07), res);
-    box(0.34, 0.1, 0.75, M.plastic('#565d66'), V((i - 1) * 0.42, 2.02, -2.48), res);
+    for (let k = 0; k < 9; k++) ring(0.14, 0.09, 0.035, M.winding(c), V((i - 1) * 0.42, -2.3, -3.3 - k * 0.07), res);
+    box(0.34, 0.1, 0.75, M.plastic('#565d66'), V((i - 1) * 0.42, -2.49, -3.58), res);
   });
   return { materials };
 }

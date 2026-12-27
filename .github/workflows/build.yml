@@ -28,7 +28,7 @@ jobs:
           name: motor-lab-3d
           path: dist/index.html
 
-  # Every motor in every view, split over four machines.
+  # Every motor in every view, split over ten machines.
   check:
     needs: build
     runs-on: ubuntu-latest
@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

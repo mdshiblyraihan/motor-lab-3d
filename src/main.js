@@ -67,7 +67,7 @@ sun.shadow.normalBias = 0.03;
 sun.shadow.bias = -0.0004;
 sun.shadow.radius = 7;
 scene.add(sun, sun.target);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.3 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.ShadowMaterial({ opacity: 0.22 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
@@ -125,9 +125,9 @@ let thumbRegion = null;
 function region() {
   if (thumbRegion) return thumbRegion;
   if (phone()) return { l: 14, r: 14, t: 78, b: ui.mode === 'work' ? 70 : 18 };
-  if (ui.mode === 'open') return { l: 50, r: 50, t: 190, b: 230 };
-  if (ui.mode === 'work') return { l: 60, r: 440, t: 110, b: info.build.kind === 'radial' ? 110 : 200 };
-  return { l: 60, r: 440, t: 110, b: 100 };
+  if (ui.mode === 'open') return { l: 70, r: 70, t: 250, b: 220 };
+  if (ui.mode === 'work') return { l: 60, r: 440, t: 116, b: info.build.kind === 'radial' ? 84 : 210 };
+  return { l: 50, r: 430, t: 116, b: 92 };
 }
 const VIEW = {
   outside: [-0.8, 0.36, 0.9],
@@ -144,16 +144,22 @@ const boxes = (skip = []) => {
   return box;
 };
 
+/** Box of a part without the supply cable, which trails off across the floor. */
+function solidBox(p) {
+  const box = new THREE.Box3();
+  p.traverse((o) => o.geometry && o.name !== 'cable' && box.expandByObject(o));
+  return box;
+}
+
 /** Find the camera distance at which the whole motor just fits its region. */
 function frame(jump = false) {
   const slice = ui.mode === 'work' && info.build.kind === 'radial';
   const v = slice || info.build.kind === 'radial' ? VIEW[ui.mode] : VIEW[ui.mode === 'work' ? 'inside' : ui.mode];
   const dir = new THREE.Vector3(...(phone() && ui.mode === 'open' ? [-1, 0.9, 0.9] : v)).normalize();
-  const box = slice ? new THREE.Box3(new THREE.Vector3(-2.05, -2.05, 0), new THREE.Vector3(2.05, 2.05, SECT)) : boxes(['driver']);
-  if (!slice && ui.mode !== 'open') {
-    // The supply cable trails off; do not shrink the motor to fit it.
-    box.max.x = Math.min(box.max.x, 2.75);
-  }
+  // Fit the corners of every single part: one big box round a long row wastes the screen.
+  const list = slice ? [new THREE.Box3(new THREE.Vector3(-1.75, -1.75, 0), new THREE.Vector3(1.75, 1.75, SECT))]
+    : model.parts.filter((p) => p.visible && p.name !== 'driver' && p.name !== 'fieldMarks').map((p) => solidBox(p));
+  const box = list.reduce((all, x) => all.union(x), new THREE.Box3());
   const target = box.getCenter(new THREE.Vector3());
   const r = region();
   const fw = (size.w - r.l - r.r) / size.w;
@@ -162,12 +168,14 @@ function frame(jump = false) {
   const up = dir.clone().cross(right);
   const th = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   let dist = 0;
-  for (let i = 0; i < 8; i++) {
-    const c = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(target);
+  for (let i = 0; i < 8 * list.length; i++) {
+    const b = list[i >> 3];
+    const c = new THREE.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(target);
     const near = c.dot(dir);
     dist = Math.max(dist, near + Math.abs(c.dot(right)) / (th * camera.aspect * fw), near + Math.abs(c.dot(up)) / (th * fh));
   }
-  dist *= slice ? 1.02 : 0.94;
+  // Most parts are round, so their box corners stick out further than they do.
+  dist *= slice ? 1.22 : 0.9;
   const goal = {
     target,
     pos: target.clone().addScaledVector(dir, dist),
@@ -189,6 +197,9 @@ function frame(jump = false) {
   const s = floorBox.getSize(new THREE.Vector3());
   contact.visible = ui.mode !== 'open' && !slice;
   ground.visible = !slice;
+  sun.castShadow = !slice; // a cross-section reads best evenly lit
+  const cable = model.group.getObjectByName('cable');
+  if (cable) cable.visible = ui.mode !== 'open';
   contact.position.set(Math.min(target.x, 0.2), floorBox.min.y + 0.004, target.z);
   contact.scale.set(Math.min(s.x, 5.4) * 1.45, s.z * 1.45, 1);
 }
@@ -222,7 +233,7 @@ function setMode(mode, jump = false) {
   if (mode === 'inside' && !jump) cut.now = 0;
   if (mode === 'build') cut.now = 1;
   model.parts.forEach((p) => (p.position.copy(p.userData.home), (p.visible = true)));
-  applyLook(model.group, live && rad ? 'slice' : rad && opens ? 'quarter' : 'solid', live);
+  applyLook(model.group, live && rad ? 'slice' : opens ? 'quarter' : 'solid', live);
   fadeAll(1);
   if (jump || calm) {
     spread.now = spread.goal;
@@ -234,9 +245,9 @@ function setMode(mode, jump = false) {
   pose(0, true);
   model.update(state);
   frame(jump);
+  $('#labels').hidden = mode !== 'open' || phone();
   if (mode === 'open') layoutLabels();
   spread.now = eased;
-  $('#labels').hidden = mode !== 'open' || phone();
   $('#leaders').style.display = mode !== 'open' || phone() ? 'none' : '';
   $('#scope').hidden = !live;
   document.querySelectorAll('#modes button').forEach((b) => b.setAttribute('aria-current', b.dataset.mode === mode));
@@ -300,10 +311,10 @@ function write() {
 
 function legend() {
   const items = [[NORTH, 'N পোল'], [SOUTH, 'S পোল']];
-  if (info.build.drive === 'three' && slips() && info.build.rotor !== 'wound') items.push([OUT, 'বারে কারেন্ট আপনার দিকে'], [IN, 'বারে কারেন্ট ভেতরের দিকে']);
+  if (info.build.drive === 'three' && slips() && info.build.rotor !== 'wound') items.push([OUT, 'বারে কারেন্ট ⊙'], [IN, 'বারে ⊗']);
   const k = el('div', { className: 'key' });
   items.forEach(([c, t]) => k.append(el('span', {}, Object.assign(el('i'), { style: `background:${c}` }), t)));
-  k.append(el('span', { textContent: '⊙ তারে কারেন্ট আপনার দিকে, ⊗ ভেতরের দিকে' }));
+  k.append(el('span', { textContent: '⊙ কারেন্ট আপনার দিকে, ⊗ উল্টো দিকে' }));
   return k;
 }
 
@@ -357,10 +368,8 @@ function teach(i) {
   const get = (n) => model.group.getObjectByName(n);
   fadeAll(1);
   if (get('force')) get('force').visible = false;
+  state.bars = info.id !== 'im-cage' || i > 0;
   if (info.id !== 'im-cage') return;
-  const dim = (names, v) => model.parts.forEach((p) => names.includes(p.name) && fade(p, v));
-  if (i === 0) dim(['cage', 'rotorCore'], 0.18);
-  if (i === 1) dim(['winding', 'statorCore', 'insulation'], 0.35);
   if (i >= 2) get('force').visible = true;
   if (i === 4 && last !== 4) reverse();
 }
@@ -381,7 +390,7 @@ function buildTo(n) {
 
 function pick(id) {
   ui.picked = id;
-  model.parts.forEach((p) => fade(p, id && p.name !== id ? 0.1 : 1));
+  model.parts.forEach((p) => fade(p, id && p.name !== id ? 0.045 : 1));
   if (ui.mode === 'open') write();
   document.querySelectorAll('.parts li, #labels button').forEach((x) => x.classList.toggle('on', x.dataset.id === id));
   document.querySelector('.parts li.on')?.scrollIntoView({ block: 'nearest' });
@@ -408,7 +417,7 @@ let tags = [];
 function layoutLabels() {
   const host = $('#labels');
   host.replaceChildren();
-  tags = model.parts.filter((p) => !['fieldMarks', 'driver', 'insulation'].includes(p.name)).map((p) => {
+  tags = model.parts.filter((p) => !['fieldMarks', 'driver'].includes(p.name)).map((p) => {
     const box = new THREE.Box3().setFromObject(p);
     const b = el('button', { textContent: p.userData.bn });
     b.dataset.id = p.name;
@@ -574,7 +583,7 @@ function load(id, mode = 'inside', jump = false) {
     dispose(model.group);
   }
   look.enamel = ENAMEL[info.family];
-  look.section = info.family === 'dc' ? '#e3ae3c' : '#cf4530';
+  look.section = info.family === 'dc' ? '#dba63a' : '#c23b2a';
   document.documentElement.style.setProperty('--paint', ENAMEL[info.family]);
   model = info.build.kind === 'radial' ? radial(info.build) : special(info.build);
   model.group.traverse((o) => {
@@ -602,7 +611,7 @@ for (const [fid, name] of FAMILIES) {
   MOTORS.filter((x) => x.family === fid).forEach((x) => {
     const src = thumbs[`./thumbs/${x.id}.webp`];
     const b = el('button', { onclick: () => { $('#all').close(); load(x.id); } });
-    if (src) b.append(el('img', { src, alt: '', loading: 'lazy' }));
+    if (src) b.append(el('img', { src, alt: '' }));
     b.append(el('b', { textContent: x.bn }), el('small', { lang: 'en', textContent: x.en }));
     b.dataset.text = `${x.bn} ${x.en}`.toLowerCase();
     grid.append(b);

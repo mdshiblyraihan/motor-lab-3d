@@ -1,7 +1,7 @@
 // Motor bodies. Five real housing styles, so each motor looks like what you meet in a workshop:
 // finned casting, rolled-steel barrel, square servo/stepper frame, open drum, small can.
 import * as THREE from 'three';
-import { M, V, TAU, mat, mesh, box, cyl, polar, textPlate, tube, lathe, plate, rrect, plateShape } from '../kit.js';
+import { M, V, TAU, look, mat, mesh, box, cyl, polar, textPlate, tube, lathe, plate, rrect, plateShape } from '../kit.js';
 import { YOKE, BORE } from './stators.js';
 
 const T = {
@@ -106,7 +106,7 @@ function terminalBox(m) {
   const black = M.plastic();
   mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 6).rotateX(Math.PI / 2), black, V(0, 0, 0.06), gland);
   lathe([[0.1, 0.1], [0.19, 0.1], [0.19, 0.26], [0.13, 0.36], [0.1, 0.36]], black, gland, 0.03, 40);
-  tube([V(0.95, y0 + 0.32, 0.02), V(1.7, y0 + 0.3, 0), V(2.65, y0 - 0.5, -0.1), V(2.95, -1.2, -0.3), V(3.2, -2.35, -0.6), V(4.4, -2.46, -1.0)], 0.095, black, tb, false, 80, 14);
+  tube([V(0.95, y0 + 0.32, 0.02), V(1.7, y0 + 0.3, 0), V(2.65, y0 - 0.5, -0.1), V(2.95, -1.2, -0.3), V(3.2, -2.35, -0.6), V(4.4, -2.46, -1.0)], 0.095, black, tb, false, 80, 14, 0.5).name = 'cable';
 
   const block = m.part('terminals', 'টার্মিনাল ব্লক (U V W)', 'Terminal block',
     'ছয়টি প্রান্ত: U1 V1 W1 আর W2 U2 V2। পিতলের লিংক দিয়ে স্টার বা ডেল্টা করা হয়।');
@@ -240,7 +240,7 @@ function square(m, { lines, laminated = false, servo = false }) {
       b.position.set(x, y, d * (laminated ? 1.8 : 2.0));
       if (d < 0) b.rotation.y = Math.PI;
       cyl(0.15, 0.1, M.zinc(true), V(0, 0, 0.05), b, 32);
-      mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 6).rotateX(Math.PI / 2), M.carbon(), V(0, 0, 0.105), b);
+      mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 6).rotateX(Math.PI / 2), mat('#1d2024', { metal: 0, rough: 0.8, cut: true }), V(0, 0, 0.105), b);
       s.add(b);
     }
   }
@@ -309,7 +309,7 @@ function can(m, { end = 2.0, r = BORE + 0.55, inner = 1.05 }) {
     const w = r - 0.1;
     const p = [[0.54, end - 0.12], [0.54, end + 0.3], [0.74, end + 0.3], [0.78, end + 0.12], [r - 0.2, end + 0.1], [r, end - 0.1], [r, inner], [w, inner], [w, end - 0.14], [w - 0.1, end - 0.02], [0.8, end - 0.02], [0.72, end - 0.12]];
     lathe(p.map(([a, z]) => [a, d * z]), d > 0 ? M.zinc(true) : M.sheet(), s, 0.06);
-    s.traverse((o) => o.material?.userData.face?.set('#cf4530'));
+    s.traverse((o) => o.material?.userData.face?.set(look.section));
   }
   seal(m, end + 0.34);
 }

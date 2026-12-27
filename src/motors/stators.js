@@ -104,7 +104,7 @@ export function salientStator(m, { count, coil = true, colorOf, teeth = 0, poleA
       }
     }
     const material = M.winding(coil ? colorOf?.(i) || '#c8772f' : '#c8772f');
-    if (coil) toothCoil(a, BORE + 0.25, YOKE - 0.27, w, LEN * 0.8, material, coils);
+    if (coil) toothCoil(a, BORE + (teeth ? 0.24 : 0.15), YOKE - 0.25, w, LEN * 0.8, material, coils, 4, count < 3 ? 7 : count < 5 ? 5 : 3);
     poles.push({ a, material });
   }
   return { poles, core, coils };
@@ -122,6 +122,7 @@ export function magnetStator(m, { poles = 2, explode = V(), span = 0.72 }) {
     const h = (Math.PI / poles) * span;
     arc(BORE + 0.33, BORE + 0.03, c - h, c + h, LEN * 0.85, i % 2 ? M.south() : M.north(), magnets);
   }
+  magnets.traverse((o) => o.material && (o.material.userData.cut = true));
   return { yoke, magnets };
 }
 
