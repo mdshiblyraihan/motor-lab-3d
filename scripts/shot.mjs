@@ -5,8 +5,8 @@ import { pathToFileURL } from 'node:url';
 
 mkdirSync('shots', { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
-page.setDefaultTimeout(120000);
+const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+page.setDefaultTimeout(240000);
 await page.addInitScript(() => (window.__still = true));
 const errors = [];
 let current = 'start';
@@ -19,6 +19,7 @@ const shot = async (name) => {
   const t = Date.now();
   // Enough frames for eased movements to settle and the scope to fill a little.
   await page.evaluate(() => window.__app.render(30));
+  console.log(`${name} rendered in ${Date.now() - t} ms`);
   await page.screenshot({ path: `shots/${name}.jpg`, type: 'jpeg', quality: 78 });
   console.log(`${name} ${Date.now() - t} ms`);
 };

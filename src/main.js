@@ -17,7 +17,7 @@ const bnDigits = (s) => String(s).replace(/\d/g, (d) => '০১২৩৪৫৬�
 const BODY = ['frame', 'feet', 'eyebolt', 'shieldDE', 'shieldNDE', 'seal', 'fanCover', 'terminalBox', 'terminals', 'lid', 'nameplate', 'fan'];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas: $('#view'), antialias: !window.__still });
 renderer.localClippingEnabled = true;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -242,7 +242,7 @@ function advance(dt) {
 }
 
 let last = performance.now();
-function tick(now, step) {
+function tick(now, step, draw = true) {
   const dt = step ?? Math.min(0.05, (now - last) / 1000);
   last = now;
   state.slip = +$('#slip').value;
@@ -252,7 +252,7 @@ function tick(now, step) {
   drawScope(signals);
   readout();
   controls.update();
-  renderer.render(scene, camera);
+  if (draw) renderer.render(scene, camera);
   // The screenshot test draws single frames itself; a software GPU cannot keep up with a live loop.
   if (!window.__still) requestAnimationFrame(tick);
 }
@@ -400,7 +400,9 @@ document.fonts.ready.then(() => {
   window.__app = {
     ids: MOTORS.map((x) => x.id),
     render(frames = 1) {
-      for (let i = 0; i < frames; i++) tick(performance.now(), 0.05);
+      for (let i = 0; i < frames; i++) tick(performance.now(), 0.05, i === frames - 1);
+      // Wait for the GPU so the screenshot does not queue behind it.
+      renderer.getContext().finish();
     },
     load,
     parts: () => model.parts.length,
