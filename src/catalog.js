@@ -19,7 +19,7 @@ const sp = (shape, extra = {}) => ({ kind: 'special', shape, ...extra });
 const m = (id, family, en, bn, build, how, uses, good, bad, formula = '') => ({ id, family, en, bn, build, how, uses, good, bad, formula });
 
 export const MOTORS = [
-  m('im-cage', 'ind3', 'Three-Phase Squirrel-Cage Induction Motor', 'থ্রি-ফেজ স্কুইরেল কেজ ইন্ডাকশন মোটর', { ...tri, rotor: 'cage', body: 'tefc' }, [
+  m('im-cage', 'ind3', 'Three-Phase Squirrel-Cage Induction Motor', 'থ্রি-ফেজ স্কুইরেল কেজ ইন্ডাকশন মোটর', { ...tri, rotor: 'cage', body: 'finned' }, [
     'স্টেটরের তিন ওয়াইন্ডিংয়ে ১২০° পরপর তিন ফেজের কারেন্ট দিলে একটি ঘূর্ণায়মান চৌম্বক ক্ষেত্র (RMF) তৈরি হয়। গতি Ns = 120f / P।',
     'ঘুরন্ত ক্ষেত্র রোটরের স্থির বারগুলোকে কেটে যায়, তাই ফ্যারাডের সূত্রে বারে ভোল্টেজ আবেশিত হয়। এন্ড রিং শর্ট করা বলে কারেন্ট বয়।',
     'কারেন্টবাহী বার চৌম্বক ক্ষেত্রে বল পায় (F = BIl)। লেঞ্জের সূত্রে রোটর ক্ষেত্রের পেছনে ছোটে, আপেক্ষিক গতি কমানোর জন্য।',
@@ -228,3 +228,44 @@ export const MOTORS = [
 for (const x of MOTORS) {
   if (x.build.drive === 'switched') x.build = { kind: 'radial', drive: 'switched', variant: x.build.pick || 'bldc' };
 }
+
+// Housing style, and the nameplate text, of every rotating motor.
+const BODY = {
+  'im-cage': ['finned', '3~ INDUCTION MOTOR', '5.5 kW   400 V Δ   11 A', '50 Hz   1440 rpm   cos φ 0.84', 'IP55   Ins. Cl. F   S1'],
+  'im-slipring': ['drum', '3~ SLIP-RING MOTOR', '7.5 kW   400 V   15.8 A', 'Rotor 180 V   27 A', '50 Hz   1430 rpm'],
+  'im-double': ['finned', '3~ DOUBLE-CAGE MOTOR', '7.5 kW   400 V Δ   15 A', '50 Hz   1435 rpm', 'IP55   Ins. Cl. F'],
+  'split-phase': ['barrel', '1~ SPLIT-PHASE', '0.25 kW   230 V   2.4 A', '50 Hz   1425 rpm'],
+  'cap-start': ['barrel', '1~ CAPACITOR START', '0.75 kW   230 V   5.6 A', '50 Hz   1430 rpm'],
+  'cap-run': ['barrel', '1~ PSC MOTOR', '0.18 kW   230 V   1.3 A', '50 Hz   1400 rpm   4 µF'],
+  'cap-start-run': ['barrel', '1~ CAP START / RUN', '1.5 kW   230 V   9.4 A', '50 Hz   1440 rpm'],
+  universal: ['can'],
+  repulsion: ['drum', '1~ REPULSION MOTOR', '0.55 kW   230 V', '50 Hz'],
+  'sync-salient': ['drum', '3~ SYNCHRONOUS', '15 kW   400 V   cos φ 1.0', '50 Hz   1500 rpm', 'Exc. 45 V DC'],
+  'sync-round': ['drum', '3~ SYNCHRONOUS', '30 kW   400 V', '50 Hz   3000 rpm'],
+  pmsm: ['square', 'PM SYNCHRONOUS', '2.2 kW   400 V', '3000 rpm'],
+  ipm: ['square', 'IPM SYNCHRONOUS', '15 kW   320 V', '6000 rpm max'],
+  synrm: ['finned', '3~ SYNCHRONOUS RELUCTANCE', '5.5 kW   400 V', '50 Hz   1500 rpm', 'IE5   VFD only'],
+  hysteresis: ['square', 'HYSTERESIS MOTOR', '15 W   400 V', '50 Hz   3000 rpm'],
+  'servo-ac': ['square', 'AC SERVO MOTOR', '1.0 kW   3.2 Nm', '3000 rpm   17 bit'],
+  torque: ['square', 'TORQUE MOTOR', '45 Nm   400 V', '300 rpm'],
+  pmdc: ['can'],
+  coreless: ['can'],
+  'dc-series': ['drum', 'DC SERIES MOTOR', '4 kW   220 V   22 A', '1000 rpm'],
+  'dc-shunt': ['drum', 'DC SHUNT MOTOR', '4 kW   220 V   21 A', '1500 rpm'],
+  'dc-compound': ['drum', 'DC COMPOUND MOTOR', '7.5 kW   220 V   40 A', '1200 rpm'],
+  'dc-separate': ['drum', 'DC MOTOR  SEP. EXC.', '11 kW   440 V', '1500 rpm   Field 180 V'],
+  'bldc-in': ['square', 'BRUSHLESS DC', '400 W   48 V', '3000 rpm'],
+  'step-pm': ['square', 'PM STEPPER', '90° / step   12 V'],
+  'step-vr': ['square', 'VR STEPPER', '15° / step   24 V'],
+  'step-hybrid': ['square', 'HYBRID STEPPER', '1.8° / step   2.8 A'],
+  srm: ['finned', 'SWITCHED RELUCTANCE', '7.5 kW   8/6 pole', '3000 rpm'],
+};
+for (const x of MOTORS) {
+  const body = BODY[x.id];
+  if (body) Object.assign(x.build, { body: body[0], plate: body.slice(1) });
+}
+// The frame of an SRM is finned but it has no mains terminal box here: the converter feeds it.
+MOTORS.find((x) => x.id === 'srm').build.plain = true;
+
+/** Paint of each family. */
+export const ENAMEL = { ind3: '#17507a', ind1: '#6f7f80', sync: '#1d5a49', dc: '#7f2b25', elec: '#2c3138', linear: '#48596a', special: '#48596a' };

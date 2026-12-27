@@ -1,139 +1,320 @@
-// The body of an industrial (TEFC) motor, and a lighter open frame for the other types.
+// Motor bodies. Five real housing styles, so each motor looks like what you meet in a workshop:
+// finned casting, rolled-steel barrel, square servo/stepper frame, open drum, small can.
 import * as THREE from 'three';
-import { M, V, cutPlanes, TAU, PHASE, mesh, box, cyl, ring, arc, polar, textPlate, tube } from '../kit.js';
-import { YOKE, LEN } from './stators.js';
+import { M, V, TAU, mat, mesh, box, cyl, polar, textPlate, tube, lathe, plate, rrect, plateShape } from '../kit.js';
+import { YOKE, BORE } from './stators.js';
 
-const FRAME_LEN = 3.2;
-const END = FRAME_LEN / 2;
+const T = {
+  frame: ['ফ্রেম (বডি)', 'Frame', 'স্টেটর কোর এর ভেতরে চেপে বসানো থাকে; পুরো মোটরকে ধরে রাখে আর তাপ বাইরে ছাড়ে।'],
+  shieldDE: ['সামনের এন্ড শিল্ড', 'Drive-end shield', 'ফ্রেমের মুখ বন্ধ করে আর সামনের বিয়ারিংকে ঠিক মাঝখানে বসিয়ে রাখে।'],
+  shieldNDE: ['পেছনের এন্ড শিল্ড', 'Non-drive-end shield', 'পেছনের বিয়ারিং ধরে রাখে। এর পেছনেই ফ্যান বা স্লিপ রিং থাকে।'],
+};
+const part = (m, id) => m.part(id, ...T[id]);
 
-function bolts(parent, radius, z, count = 4, offset = Math.PI / 4) {
-  const material = M.steel();
-  material.clippingPlanes = cutPlanes;
-  material.clipIntersection = true;
-  for (let i = 0; i < count; i++) {
-    const a = offset + (i / count) * TAU;
-    const head = mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 6).rotateX(Math.PI / 2), material, polar(radius, a, z), parent);
-    head.rotation.z = a;
+function hexBolt(parent, pos, r = 0.1, axis = 'z', material = M.zinc(true)) {
+  const g = new THREE.Group();
+  g.position.copy(pos);
+  if (axis === 'y') g.rotation.x = -Math.PI / 2;
+  cyl(r * 1.45, 0.03, material, V(0, 0, 0.015), g, 28);
+  mesh(new THREE.CylinderGeometry(r, r, 0.1, 6).rotateX(Math.PI / 2), material, V(0, 0, 0.075), g);
+  parent.add(g);
+}
+
+/** Cast feet: a web that flows out of the body into a flat pad. */
+function feet(m, z = 1.05, len = 0.62) {
+  const g = m.part('feet', 'পা (ফুট মাউন্ট)', 'Mounting feet', 'বেস প্লেটে বোল্ট দিয়ে মোটর আটকানোর জায়গা।');
+  const mt = M.frame();
+  for (const s of [1, -1]) {
+    const pts = [[1.7, -0.92], [1.92, -1.25], [1.98, -1.95], [2.16, -2.26], [2.66, -2.32], [2.66, -2.55], [1.1, -2.55], [0.98, -2.3], [1.22, -1.5]];
+    const shape = new THREE.Shape();
+    shape.moveTo(pts[0][0] * s, pts[0][1]);
+    shape.splineThru(pts.slice(1, 5).map(([x, y]) => new THREE.Vector2(x * s, y)));
+    pts.slice(5).forEach(([x, y]) => shape.lineTo(x * s, y));
+    shape.closePath();
+    for (const e of [1, -1]) {
+      plate(shape, len, mt, V(0, 0, e * z), g, 0.035);
+      hexBolt(g, V(2.42 * s, -2.32, e * z), 0.1, 'y', M.zinc());
+    }
   }
 }
 
-function endShield(m, id, bn, en, z, dir) {
-  const g = m.part(id, bn, en, 'ফ্রেমের মুখ বন্ধ করে আর বিয়ারিংকে ঠিক মাঝখানে বসিয়ে রাখে।', V(0, 0, dir * 4.4));
+/** One lathe-turned end shield: hub for the bearing, dished web, spigot rim. */
+function castShield(m, id, z, dir, { R = 2.02, ribs = 8, screws = 4 } = {}) {
+  const g = part(m, id);
   const mt = M.cover();
-  ring(YOKE + 0.16, YOKE - 0.12, 0.22, mt, V(0, 0, z), g, 0.03);
-  ring(YOKE - 0.1, 0.56, 0.1, mt, V(0, 0, z + dir * 0.1), g);
-  ring(0.72, 0.53, 0.34, mt, V(0, 0, z + dir * 0.06), g, 0.03);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU;
-    const rib = box(1.05, 0.09, 0.1, mt, polar(1.2, a, z + dir * 0.18), g);
+  const p = [[0.54, -0.14], [0.54, 0.32], [0.8, 0.32], [0.92, 0.13], [R - 0.46, 0.1], [R - 0.1, 0.02], [R, -0.08], [R, -0.2], [R - 0.3, -0.2], [R - 0.42, -0.05], [0.92, -0.02], [0.8, -0.14]];
+  lathe(p.map(([r, h]) => [r, z + dir * h]), mt, g, 0.06);
+  for (let i = 0; i < ribs; i++) {
+    const a = ((i + 0.5) / ribs) * TAU;
+    // Tapered rib: tall at the hub, gone at the rim.
+    const s = new THREE.Shape([new THREE.Vector2(0.74, 0.02), new THREE.Vector2(0.78, 0.29), new THREE.Vector2(R - 0.22, 0.09), new THREE.Vector2(R - 0.22, 0.0)]);
+    const rib = plate(s, 0.085, mt, null, null, 0.02);
+    rib.geometry.rotateX(Math.PI / 2 * dir);
+    rib.position.z = z;
     rib.rotation.z = a;
+    g.add(rib);
   }
-  bolts(g, YOKE + 0.02, z + dir * 0.16);
+  for (let i = 0; i < screws; i++) {
+    const a = Math.PI / 4 + (i / screws) * TAU;
+    const boss = cyl(0.19, 0.24, mt, polar(R - 0.08, a, z - dir * 0.02), g, 32);
+    boss.castShadow = true;
+    const b = new THREE.Group();
+    b.position.copy(polar(R - 0.08, a, z + dir * 0.1));
+    if (dir < 0) b.rotation.y = Math.PI;
+    hexBolt(b, V(), 0.09);
+    g.add(b);
+  }
   return g;
 }
 
-/** Full enclosure: finned frame, feet, end shields, fan, fan cover, terminal box, nameplate. */
-export function tefc(m, { spin, plate }) {
-  const frame = m.part('frame', 'ফ্রেম (বডি) ও কুলিং ফিন', 'Frame with cooling fins',
-    'ঢালাই লোহা বা অ্যালুমিনিয়ামের বডি। স্টেটর কোর এর ভেতরে চেপে বসানো থাকে; বাইরের ফিন দিয়ে তাপ বের হয়।', V(0, -3.6, 0));
-  const mt = M.frame();
-  ring(YOKE + 0.14, YOKE + 0.005, FRAME_LEN, mt, null, frame, 0.02);
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * TAU;
-    const deg = (a * 180) / Math.PI;
-    if ((deg > 62 && deg < 118) || (deg > 232 && deg < 308)) continue;
-    const fin = box(0.24, 0.045, FRAME_LEN - 0.3, mt, polar(YOKE + 0.25, a), frame);
-    fin.rotation.z = a;
-  }
-
-  const feet = m.part('feet', 'পা (ফুট মাউন্ট)', 'Mounting feet', 'বেস প্লেটে বোল্ট দিয়ে মোটর আটকানোর জায়গা।', V(0, -4.8, 0));
-  for (const x of [-1.25, 1.25]) {
-    box(0.55, 0.55, FRAME_LEN * 0.82, mt, V(x * 0.82, -YOKE - 0.12, 0), feet);
-    box(1.0, 0.2, FRAME_LEN * 0.9, mt, V(x * 1.05, -YOKE - 0.45, 0), feet);
-    for (const z of [-1.1, 1.1]) cyl(0.12, 0.24, M.carbon(), V(x * 1.3, -YOKE - 0.42, z), feet, 24).rotation.x = Math.PI / 2;
-  }
-
-  const eye = m.part('eyebolt', 'লিফটিং আই বোল্ট', 'Lifting eye bolt', 'ভারী মোটর ক্রেনে তোলার জন্য।', V(-1.6, 3.6, 0));
-  const t = mesh(new THREE.TorusGeometry(0.2, 0.065, 12, 32), M.steel(), V(-0.72, YOKE + 0.5, 0), eye);
-  t.rotation.y = 0.4;
-  cyl(0.08, 0.3, M.steel(), V(-0.72, YOKE + 0.22, 0), eye, 16).rotation.x = Math.PI / 2;
-
-  endShield(m, 'shieldDE', 'সামনের এন্ড শিল্ড', 'Drive-end shield', END + 0.1, 1);
-  endShield(m, 'shieldNDE', 'পেছনের এন্ড শিল্ড', 'Non-drive-end shield', -END - 0.1, -1);
-
-  const seal = m.part('seal', 'বিয়ারিং কভার ও সিল', 'Bearing cap and seal', 'ধুলা-পানি আটকায়, গ্রিজ ভেতরে রাখে।', V(0, 0, 5.4));
-  ring(0.5, 0.26, 0.12, M.dark(), V(0, 0, END + 0.4), seal, 0.02);
-
-  const fan = m.part('fan', 'কুলিং ফ্যান', 'Cooling fan', 'শ্যাফটের পেছনে লাগানো; মোটরের সাথে ঘুরে ফিনের ওপর দিয়ে বাতাস ঠেলে দেয়।', V(0, 0, -5.8), spin);
-  const red = M.plastic('#c2410c');
-  red.clippingPlanes = null;
-  ring(0.46, 0.24, 0.34, red, V(0, 0, -END - 0.55), fan, 0.02);
-  for (let i = 0; i < 11; i++) {
-    const a = (i / 11) * TAU;
-    const blade = box(1.05, 0.06, 0.42, red, polar(0.94, a, -END - 0.55), fan);
-    blade.rotation.set(0, 0, a);
-  }
-  ring(1.46, 1.36, 0.05, red, V(0, 0, -END - 0.36), fan);
-  ring(1.46, 0.4, 0.04, red, V(0, 0, -END - 0.34), fan);
-
-  const cover = m.part('fanCover', 'ফ্যান কভার', 'Fan cover', 'ঘুরন্ত ফ্যান থেকে হাত বাঁচায় আর বাতাসকে ফিনের দিকে ঘুরিয়ে দেয়।', V(0, 0, -7.4));
-  const cm = M.cover();
-  ring(YOKE + 0.42, YOKE + 0.36, 0.85, cm, V(0, 0, -END - 0.55), cover, 0.015);
-  for (const r of [0.35, 0.72, 1.1, 1.48, 1.86]) ring(r + 0.07, r, 0.06, cm, V(0, 0, -END - 0.98), cover);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU;
-    box(YOKE + 0.1, 0.07, 0.06, cm, polar((YOKE + 0.4) / 2, a, -END - 0.98), cover).rotation.z = a;
-  }
-
-  const boxMat = M.frame();
-  boxMat.clippingPlanes = null;
-  const tb = m.part('terminalBox', 'টার্মিনাল বক্স', 'Terminal box', 'সাপ্লাই কেবল আর ওয়াইন্ডিংয়ের প্রান্তের সংযোগস্থল।', V(0, 3.3, 0));
-  const top = YOKE + 0.42;
-  box(1.45, 0.1, 1.45, boxMat, V(0, YOKE + 0.16, 0.1), tb);
-  for (const [w, h, d, x, z] of [[1.45, 0.55, 0.1, 0, 0.775], [1.45, 0.55, 0.1, 0, -0.575], [0.1, 0.55, 1.45, 0.675, 0.1], [0.1, 0.55, 1.45, -0.675, 0.1]]) {
-    box(w, h, d, boxMat, V(x, top, z), tb);
-  }
-  const gland = cyl(0.19, 0.34, M.plastic(), V(0.86, top, 0.1), tb, 8);
-  gland.rotation.y = Math.PI / 2;
-
-  const block = m.part('terminals', 'টার্মিনাল ব্লক (U V W)', 'Terminal block',
-    'ছয়টি প্রান্ত: U1 V1 W1 আর W2 U2 V2। পিতলের লিংক দিয়ে স্টার বা ডেল্টা করা হয়।', V(0, 4.8, 0));
-  box(1.0, 0.16, 0.85, M.plastic('#efe6cf'), V(0, YOKE + 0.3, 0.1), block);
-  ['U1', 'V1', 'W1', 'W2', 'U2', 'V2'].forEach((name, i) => {
-    const x = ((i % 3) - 1) * 0.32;
-    const z = i < 3 ? 0.32 : -0.12;
-    cyl(0.06, 0.26, M.brass(), V(x, YOKE + 0.48, z), block, 16).rotation.x = Math.PI / 2;
-    const label = textPlate([name], 0.2, 0.11);
-    label.rotation.x = -Math.PI / 2;
-    label.position.set(x, YOKE + 0.386, z + 0.15);
-    block.add(label);
-    const c = [PHASE.R, PHASE.Y, PHASE.B][i % 3];
-    tube([V(x, YOKE + 0.36, z), V(x * 0.8, YOKE + 0.05, z - 0.2), V(x * 1.4, YOKE - 0.25, LEN / 2 + 0.3)], 0.028, M.winding(c), block, false, 24);
-  });
-  for (const x of [-0.32, 0, 0.32]) box(0.1, 0.03, 0.02, M.brass(), V(x, YOKE + 0.6, -0.12), block).scale.x = 3;
-
-  const lid = m.part('lid', 'টার্মিনাল বক্সের ঢাকনা', 'Terminal box lid', 'গ্যাসকেটসহ ঢাকনা, ভেতরে পানি-ধুলা ঢুকতে দেয় না।', V(0, 6.2, 0));
-  const lidMat = M.cover();
-  lidMat.clippingPlanes = null;
-  box(1.52, 0.13, 1.52, lidMat, V(0, top + 0.34, 0.1), lid);
-  for (const x of [-0.6, 0.6]) for (const z of [-0.5, 0.7]) cyl(0.07, 0.08, M.steel(), V(x, top + 0.44, z), lid, 6).rotation.x = Math.PI / 2;
-
-  const np = m.part('nameplate', 'নেমপ্লেট', 'Nameplate', 'ভোল্টেজ, কারেন্ট, kW, rpm, ফ্রিকোয়েন্সি, কানেকশন ও ইনসুলেশন ক্লাস লেখা থাকে। মোটর লাগানোর আগে এটাই পড়তে হয়।', V(-3.4, 0, 0));
-  const label = textPlate(plate, 1.35, 0.82);
-  label.position.set(-YOKE - 0.4, -0.52, 0);
-  label.rotation.y = -Math.PI / 2;
-  np.add(label);
+function seal(m, z) {
+  const g = m.part('seal', 'বিয়ারিং কভার ও সিল', 'Bearing cap and seal', 'ধুলা-পানি আটকায়, গ্রিজ ভেতরে রাখে।');
+  lathe([[0.25, z - 0.03], [0.25, z + 0.06], [0.42, z + 0.06], [0.5, z], [0.5, z - 0.03]], M.plastic(), g, 0.02, 64);
 }
 
-/** Simple two-ring stand, so the inside of small or special motors stays visible. */
-export function openFrame(m, { radius = YOKE + 0.1 } = {}) {
-  const frame = m.part('frame', 'ফ্রেম ও সাপোর্ট', 'Frame and supports', 'স্টেটর আর বিয়ারিং ধরে রাখার কাঠামো। ভেতরটা দেখানোর জন্য খোলা রাখা হয়েছে।', V(0, -3.4, 0));
-  const mt = M.frame();
-  box(radius * 1.7, 0.18, 4.0, mt, V(0, -radius - 0.36, 0), frame);
-  for (const z of [-1.72, 1.72]) {
-    box(0.6, radius + 0.3 - 0.5, 0.18, mt, V(0, -(radius + 0.3 + 0.5) / 2, z), frame);
-    ring(0.68, 0.53, 0.3, mt, V(0, 0, z), frame, 0.03);
+function nameplate(m, lines, r, a = Math.PI + 0.27) {
+  const np = m.part('nameplate', 'নেমপ্লেট', 'Nameplate', 'ভোল্টেজ, কারেন্ট, kW, rpm, ফ্রিকোয়েন্সি, কানেকশন ও ইনসুলেশন ক্লাস লেখা থাকে। মোটর লাগানোর আগে এটাই পড়তে হয়।');
+  const g = new THREE.Group();
+  g.rotation.z = a;
+  np.add(g);
+  box(0.1, 0.94, 1.5, M.frame(false), V(r - 0.06, 0, 0), g);
+  const label = textPlate(lines, 1.34, 0.78, '#e4e7e9', '#1b232d');
+  label.geometry.rotateZ(Math.PI);
+  label.geometry.rotateY(Math.PI / 2);
+  label.position.x = r + 0.004;
+  g.add(label);
+  for (const y of [-0.43, 0.43]) for (const z of [-0.7, 0.7]) mesh(new THREE.SphereGeometry(0.025, 12, 8), M.zinc(), V(r, y, z), g);
+}
+
+function terminalBox(m) {
+  const y0 = YOKE + 0.18;
+  const up = (shape, h, y, material, parent, bevel) => {
+    const p = plate(shape, h, material, V(0, y + h / 2, 0.02), parent, bevel);
+    p.rotation.x = -Math.PI / 2;
+    return p;
+  };
+  const tb = m.part('terminalBox', 'টার্মিনাল বক্স', 'Terminal box', 'সাপ্লাই কেবল আর ওয়াইন্ডিংয়ের প্রান্তের সংযোগস্থল।');
+  const mt = M.frame(false);
+  up(rrect(1.3, 1.3, 0.14), 0.1, y0, mt, tb);
+  const wall = rrect(1.44, 1.44, 0.2);
+  wall.holes.push(rrect(1.24, 1.24, 0.12, THREE.Path));
+  up(wall, 0.56, y0 + 0.06, mt, tb, 0.02);
+  const gland = new THREE.Group();
+  gland.position.set(0.72, y0 + 0.32, 0.02);
+  gland.rotation.y = Math.PI / 2;
+  tb.add(gland);
+  const black = M.plastic();
+  mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 6).rotateX(Math.PI / 2), black, V(0, 0, 0.06), gland);
+  lathe([[0.1, 0.1], [0.19, 0.1], [0.19, 0.26], [0.13, 0.36], [0.1, 0.36]], black, gland, 0.03, 40);
+  tube([V(0.95, y0 + 0.32, 0.02), V(1.7, y0 + 0.3, 0), V(2.65, y0 - 0.5, -0.1), V(2.95, -1.2, -0.3), V(3.2, -2.35, -0.6), V(4.4, -2.46, -1.0)], 0.095, black, tb, false, 80, 14);
+
+  const block = m.part('terminals', 'টার্মিনাল ব্লক (U V W)', 'Terminal block',
+    'ছয়টি প্রান্ত: U1 V1 W1 আর W2 U2 V2। পিতলের লিংক দিয়ে স্টার বা ডেল্টা করা হয়।');
+  box(1.0, 0.14, 0.8, M.plastic('#efe6cf'), V(0, y0 + 0.17, 0.02), block);
+  ['U1', 'V1', 'W1', 'W2', 'U2', 'V2'].forEach((name, i) => {
+    const x = ((i % 3) - 1) * 0.32;
+    const z = i < 3 ? 0.22 : -0.18;
+    const stud = new THREE.Group();
+    stud.position.set(x, y0 + 0.22, z);
+    stud.rotation.x = -Math.PI / 2;
+    block.add(stud);
+    cyl(0.04, 0.22, M.brass(), V(0, 0, 0.12), stud, 16);
+    mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 6).rotateX(Math.PI / 2), M.brass(), V(0, 0, 0.09), stud);
+    const label = textPlate([name], 0.18, 0.1, '#efe6cf');
+    label.rotation.x = -Math.PI / 2;
+    label.position.set(x, y0 + 0.245, z + (i < 3 ? 0.13 : -0.13));
+    block.add(label);
+  });
+  // Delta links: each U1-W2, V1-U2, W1-V2 pair is bridged.
+  for (const x of [-0.32, 0, 0.32]) box(0.11, 0.025, 0.52, M.brass(), V(x, y0 + 0.35, 0.02), block);
+
+  const lid = m.part('lid', 'টার্মিনাল বক্সের ঢাকনা', 'Terminal box lid', 'গ্যাসকেটসহ ঢাকনা, ভেতরে পানি-ধুলা ঢুকতে দেয় না।');
+  up(rrect(1.42, 1.42, 0.2), 0.03, y0 + 0.62, M.plastic(), lid, 0.005);
+  up(rrect(1.52, 1.52, 0.22), 0.12, y0 + 0.65, M.cover(false), lid, 0.04);
+  for (const x of [-0.6, 0.6]) for (const z of [-0.58, 0.62]) hexBolt(lid, V(x, y0 + 0.76, z), 0.055, 'y', M.zinc());
+}
+
+function finned(m, { spin, lines, box: withBox = true, fan = true }) {
+  const g = part(m, 'frame');
+  const base = YOKE + 0.14;
+  // Body and fins are one profile, like a real casting; top and bottom stay flat for the box and feet.
+  const outline = [];
+  const n = 46;
+  for (let i = 0; i < n; i++) {
+    const c = (i / n) * TAU;
+    const deg = (c * 180) / Math.PI;
+    const bare = (deg > 66 && deg < 114) || (deg > 222 && deg < 318);
+    const near = Math.min(Math.abs(deg - 66), Math.abs(deg - 114)) < 9;
+    const tip = base + (bare ? 0.004 : near ? 0.16 : 0.27);
+    for (const [r, d] of [[base, -0.5], [base, -0.24], [tip - 0.02, -0.13], [tip, -0.07], [tip, 0.07], [tip - 0.02, 0.13], [base, 0.24]]) {
+      outline.push(new THREE.Vector2(r * Math.cos(c + (d * TAU) / n), r * Math.sin(c + (d * TAU) / n)));
+    }
   }
-  arc(radius + 0.12, radius - 0.02, Math.PI * 1.25, Math.PI * 1.75, 2.0, mt, frame);
-  for (const z of [-0.8, 0.8]) box(0.8, 0.4, 0.3, mt, V(0, -radius - 0.16, z), frame);
+  plate(plateShape(outline, YOKE + 0.005), 3.14, M.frame(), null, g, 0.02);
+  if (withBox) plate(rrect(1.5, 1.5, 0.2), 0.16, M.frame(false), V(0, YOKE + 0.13, 0.02), g, 0.02).rotation.x = Math.PI / 2;
+  feet(m);
+  castShield(m, 'shieldDE', 1.7, 1);
+  castShield(m, 'shieldNDE', -1.7, -1);
+  seal(m, 2.06);
+
+  const eye = m.part('eyebolt', 'লিফটিং আই বোল্ট', 'Lifting eye bolt', 'ভারী মোটর ক্রেনে তোলার জন্য।');
+  const zinc = M.zinc();
+  lathe([[0.001, 0], [0.2, 0], [0.2, 0.05], [0.1, 0.12], [0.001, 0.12]].map(([r, h]) => [r, h]), zinc, eye, 0.02, 40).rotation.x = -Math.PI / 2;
+  mesh(new THREE.TorusGeometry(0.17, 0.055, 16, 48), zinc, V(0, 0.27, 0), eye);
+  eye.children.forEach((c) => c.position.add(V(0, base, 1.16)));
+
+  if (fan) {
+    const f = m.part('fan', 'কুলিং ফ্যান', 'Cooling fan', 'শ্যাফটের পেছনে লাগানো; মোটরের সাথে ঘুরে ফিনের ওপর দিয়ে বাতাস ঠেলে দেয়।', V(), spin);
+    const pp = M.plastic('#2a2e33');
+    lathe([[0.24, -2.45], [0.42, -2.45], [0.46, -2.14], [1.5, -2.06], [1.5, -2.02], [0.24, -2.02]], pp, f, 0.02);
+    for (let i = 0; i < 9; i++) {
+      const s = new THREE.Shape([new THREE.Vector2(0.4, -2.05), new THREE.Vector2(0.44, -2.4), new THREE.Vector2(1.5, -2.5), new THREE.Vector2(1.62, -2.05)]);
+      const blade = plate(s, 0.05, pp, null, f, 0.012);
+      blade.geometry.rotateX(Math.PI / 2);
+      blade.rotation.z = (i / 9) * TAU;
+    }
+    const c = m.part('fanCover', 'ফ্যান কভার', 'Fan cover', 'ঘুরন্ত ফ্যান থেকে হাত বাঁচায় আর বাতাসকে ফিনের দিকে ঘুরিয়ে দেয়।');
+    const mt = M.sheet();
+    lathe([[2.34, -1.66], [2.34, -2.5], [2.08, -2.84], [1.72, -2.88], [1.72, -2.83], [2.05, -2.79], [2.29, -2.47], [2.29, -1.66]], mt, c, 0.05);
+    for (let r = 0.36; r < 1.75; r += 0.17) mesh(new THREE.TorusGeometry(r, 0.024, 10, 96), mt, V(0, 0, -2.855), c);
+    lathe([[0.001, -2.87], [0.3, -2.87], [0.3, -2.84], [0.001, -2.84]], mt, c, 0.01, 48);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU;
+      box(1.5, 0.05, 0.03, mt, polar(1.0, a, -2.835), c).rotation.z = a;
+    }
+  }
+  if (withBox) terminalBox(m);
+  nameplate(m, lines, YOKE + 0.44);
+}
+
+/** Pressed-steel fractional-horsepower motor: smooth shell, domed ends with louvres. */
+function barrel(m, { lines }) {
+  const g = part(m, 'frame');
+  lathe([[1.86, -1.56], [1.98, -1.56], [1.98, -1.2], [2.01, -1.16], [1.98, -1.12], [1.98, 1.12], [2.01, 1.16], [1.98, 1.2], [1.98, 1.56], [1.86, 1.56]], M.sheet(), g, 0.03);
+  for (const [id, d] of [['shieldDE', 1], ['shieldNDE', -1]]) {
+    const s = part(m, id);
+    const z = 1.6 * d;
+    const p = [[0.54, 0], [0.54, 0.4], [0.76, 0.4], [0.86, 0.3], [1.5, 0.22], [1.86, 0.08], [2.02, -0.06], [2.02, -0.16], [1.8, -0.16], [1.74, -0.02], [1.42, 0.13], [0.86, 0.2], [0.76, 0]];
+    lathe(p.map(([r, h]) => [r, z + d * h]), M.alu(true), s, 0.06);
+    const slot = mat('#15181c', { metal: 0, rough: 0.9, cut: true });
+    for (let i = 0; i < 12; i++) {
+      const a = ((i + 0.5) / 12) * TAU;
+      const v = box(0.46, 0.13, 0.05, slot, polar(1.2, a, z + d * 0.262), s);
+      v.rotation.set(0, d * 0.125, a, 'ZYX');
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + (i / 4) * TAU;
+      const b = new THREE.Group();
+      b.position.copy(polar(1.78, a, z + d * 0.1));
+      if (d < 0) b.rotation.y = Math.PI;
+      hexBolt(b, V(), 0.07);
+      s.add(b);
+    }
+  }
+  feet(m, 0.95, 0.5);
+  seal(m, 2.03);
+  nameplate(m, lines, 2.05);
+}
+
+/** Square flange frame of servos and steppers. */
+function square(m, { lines, laminated = false, servo = false }) {
+  const g = part(m, 'frame');
+  const body = rrect(3.96, 3.96, 0.55);
+  body.holes.push(new THREE.Path().absarc(0, 0, YOKE + 0.005, 0, TAU, true));
+  if (laminated) {
+    for (let i = 0; i < 22; i++) plate(body, 0.095, M.lam(), V(0, 0, -1.1 + i * 0.105), g, 0.006);
+  } else plate(body, 3.1, M.frame(), null, g, 0.05);
+  const L = laminated ? 1.17 : 1.55;
+  for (const [id, d] of [['shieldDE', 1], ['shieldNDE', -1]]) {
+    const s = part(m, id);
+    const cap = rrect(4, 4, 0.55);
+    const inner = laminated ? 1.62 : 0.54;
+    cap.holes.push(new THREE.Path().absarc(0, 0, inner, 0, TAU, true));
+    const mt = laminated ? M.alu(true) : M.sheet();
+    const end = 2.0;
+    plate(cap, end - L - (laminated ? 0.2 : 0), mt, V(0, 0, (d * (end + L - (laminated ? 0.2 : 0))) / 2), s, 0.05);
+    if (laminated) lathe([[0.54, 1.56], [0.54, 2.0], [2.2 - 0.55, 2.0], [1.66, 1.56]].map(([r, z]) => [r, d * z]), mt, s, 0.04);
+    if (d > 0) lathe([[0.54, 1.96], [0.54, 2.1], [1.1, 2.1], [1.1, 1.96]], M.alu(true), s, 0.03);
+    for (const x of [-1.62, 1.62]) for (const y of [-1.62, 1.62]) {
+      const b = new THREE.Group();
+      b.position.set(x, y, d * (laminated ? 1.8 : 2.0));
+      if (d < 0) b.rotation.y = Math.PI;
+      cyl(0.15, 0.1, M.zinc(true), V(0, 0, 0.05), b, 32);
+      mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.02, 6).rotateX(Math.PI / 2), M.carbon(), V(0, 0, 0.105), b);
+      s.add(b);
+    }
+  }
+  seal(m, 2.14);
+  if (servo) {
+    const e = m.part('encoderCover', 'এনকোডার কভার', 'Encoder cover', 'এনকোডারকে ধুলা ও তেল থেকে বাঁচায়।');
+    const c = rrect(2.9, 2.9, 0.45);
+    c.holes.push(rrect(2.7, 2.7, 0.38, THREE.Path));
+    plate(c, 0.95, M.plastic(), V(0, 0, -2.5), e, 0.02);
+    const lid = plate(rrect(2.9, 2.9, 0.45), 0.08, mat('#1d2024', { metal: 0, rough: 0.55, cut: true, section: '#5b636c' }), V(0, 0, -3.0), e, 0.03);
+    lid.castShadow = true;
+    e.traverse((o) => o.material && (o.material.userData.cut = true));
+    const con = m.part('connectors', 'পাওয়ার ও সিগন্যাল কানেক্টর', 'Power and signal connectors', 'একটিতে তিন ফেজ পাওয়ার, অন্যটিতে এনকোডারের সিগন্যাল।');
+    for (const [z, r] of [[-0.9, 0.36], [0.1, 0.28]]) {
+      const t = new THREE.Group();
+      t.position.set(0.7, 1.97, z);
+      t.rotation.x = -Math.PI / 2;
+      con.add(t);
+      lathe([[r - 0.07, 0], [r + 0.06, 0], [r + 0.06, 0.14], [r, 0.2], [r, 0.62], [r - 0.07, 0.62]], M.zinc(), t, 0.02, 48);
+      cyl(r - 0.08, 0.4, M.plastic(), V(0, 0, 0.2), t);
+    }
+  }
+  const np = m.part('nameplate', 'নেমপ্লেট', 'Nameplate', 'মোটরের রেটিং: ভোল্টেজ, কারেন্ট, টর্ক, গতি।');
+  if (!laminated) {
+    const t = textPlate(lines, 1.5, 0.8, '#e4e7e9', '#1b232d');
+    t.rotation.y = -Math.PI / 2;
+    t.position.set(-2.0, -0.75, 0);
+    np.add(t);
+  } else {
+    const t = textPlate(lines, 1.3, 0.62, '#e4e7e9', '#1b232d');
+    t.rotation.y = -Math.PI / 2;
+    t.position.set(-2.0, -0.8, 0);
+    np.add(t);
+  }
+}
+
+/** Open drum of DC and slip-ring machines: heavy yoke, spider end brackets you can see through. */
+function drum(m, { lines, end = 1.7 }) {
+  const g = part(m, 'frame');
+  const L = end - 0.1;
+  lathe([[YOKE + 0.005, -L], [2.08, -L], [2.08, L], [YOKE + 0.005, L]], M.frame(), g, 0.05);
+  for (const [id, d] of [['shieldDE', 1], ['shieldNDE', -1]]) {
+    const s = part(m, id);
+    const mt = M.cover();
+    lathe([[0.54, -0.14], [0.54, 0.32], [0.82, 0.32], [0.9, 0.2], [0.9, -0.14]].map(([r, h]) => [r, d * (end + h)]), mt, s, 0.05);
+    lathe([[1.72, -0.12], [1.72, 0.1], [2.0, 0.1], [2.1, 0.02], [2.1, -0.12]].map(([r, h]) => [r, d * (end + h)]), mt, s, 0.04);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * TAU + Math.PI / 2;
+      box(1.0, 0.34, 0.17, mt, polar(1.31, a, d * (end + 0.02)), s).rotation.z = a;
+      const b = new THREE.Group();
+      b.position.copy(polar(1.88, a, d * (end + 0.1)));
+      if (d < 0) b.rotation.y = Math.PI;
+      hexBolt(b, V(), 0.09);
+      s.add(b);
+    }
+  }
+  feet(m, 1.0, 0.66);
+  seal(m, end + 0.36);
+  nameplate(m, lines, 2.14);
+}
+
+/** Small plated can: two drawn cups closing on the magnet yoke. */
+function can(m, { end = 2.0, r = BORE + 0.55, inner = 1.05 }) {
+  for (const [id, d] of [['shieldDE', 1], ['shieldNDE', -1]]) {
+    const s = part(m, id);
+    const w = r - 0.1;
+    const p = [[0.54, end - 0.12], [0.54, end + 0.3], [0.74, end + 0.3], [0.78, end + 0.12], [r - 0.2, end + 0.1], [r, end - 0.1], [r, inner], [w, inner], [w, end - 0.14], [w - 0.1, end - 0.02], [0.8, end - 0.02], [0.72, end - 0.12]];
+    lathe(p.map(([a, z]) => [a, d * z]), d > 0 ? M.zinc(true) : M.sheet(), s, 0.06);
+    s.traverse((o) => o.material?.userData.face?.set('#cf4530'));
+  }
+  seal(m, end + 0.34);
+}
+
+const STYLES = { finned, barrel, square, drum, can };
+export function enclose(m, style, options) {
+  STYLES[style](m, options);
 }

@@ -1,6 +1,6 @@
 // Motors whose shape is not "rotor inside stator".
 import * as THREE from 'three';
-import { Model, V, TAU, PHASE, NORTH, SOUTH, M, glow, mat, mesh, box, cyl, ring, arc, polar, tube, toothCoil, bearing, textPlate } from '../kit.js';
+import { Model, V, TAU, PHASE, NORTH, SOUTH, M, glow, mat, mesh, box, cyl, ring, arc, polar, tube, toothCoil, bearing, plate, rrect } from '../kit.js';
 import { driver } from './radial.js';
 
 const { cos, sin, PI } = Math;
@@ -22,7 +22,7 @@ function arrow(parent, color, head = 0.18) {
 
 function base(m, w, d, y = -2) {
   const g = m.part('base', 'বেস', 'Base', 'সব অংশ যার ওপর বসানো।', V(0, -2.5, 0));
-  box(w, 0.2, d, M.frame(), V(0, y, 0), g);
+  plate(rrect(w, d, 0.18), 0.2, mat('#2d3238', { metal: 0.2, rough: 0.6 }), V(0, y, 0), g, 0.03).rotation.x = Math.PI / 2;
 }
 
 /** Flat three-phase primary under a moving secondary (LIM) or magnet track mover (LSM). */
@@ -57,6 +57,7 @@ function linear(o) {
   if (o.sync) for (let i = 0; i < 6; i++) box(0.34, 0.12, 1.4, i % 2 ? M.south() : M.north(), V(-1.0 + i * 0.4, -0.34, 0), sec);
   else box(2.4, 0.08, 1.6, M.alu(), V(0, -0.34, 0), sec);
   const waves = m.part('fieldMarks', 'চলমান চৌম্বক তরঙ্গ', 'Travelling field', 'লাল N, নীল S। তরঙ্গটি প্রাইমারি বরাবর সরে যায়।');
+  waves.userData.liveOnly = true;
   const arrows = Array.from({ length: n }, () => [arrow(waves, NORTH, 0.12), arrow(waves, SOUTH, 0.12)]);
   base(m, L + 1.8, 3.2, -1.75);
   m.onUpdate((s) => {
@@ -70,7 +71,7 @@ function linear(o) {
     const speed = o.sync ? 1 : 1 - s.slip * 4;
     const x = ((((s.e * 0.34 * Math.max(0.3, speed)) % 5) + 5) % 5) - 2.5;
     mover.position.x = x;
-    return ['R', 'Y', 'B'].map((k, i) => ({ label: `i${k}`, color: PHASE[k], v: cos(s.e - (i * TAU) / 3) }));
+    return ['R', 'Y', 'B'].map((k, i) => ({ label: k, color: PHASE[k], v: cos(s.e - (i * TAU) / 3) }));
   });
   return m;
 }
@@ -112,11 +113,11 @@ function axial() {
   const bm = m.part('bearingDE', 'বিয়ারিং', 'Bearing', 'শ্যাফটকে মাঝে ধরে রাখে।', V(0, 0, 4));
   bearing(0.24, 0.5, 0.26, bm, 1.2);
   base(m, 4.6, 2.4, -2.3);
-  driver(m, 'AXIAL-FLUX INVERTER');
+  driver(m, 'AXIAL-FLUX INVERTER', -2.4);
   m.onUpdate((s) => {
     for (const c of coils) glow(c.material, cos(s.e - (c.k * TAU) / 3), PHASE[c.ph]);
     spin.rotation.z = s.e / 4;
-    return ['R', 'Y', 'B'].map((k, i) => ({ label: `i${k}`, color: PHASE[k], v: cos(s.e - (i * TAU) / 3) }));
+    return ['R', 'Y', 'B'].map((k, i) => ({ label: k, color: PHASE[k], v: cos(s.e - (i * TAU) / 3) }));
   });
   return m;
 }
@@ -159,7 +160,7 @@ function outrunner(o) {
   const axle = m.part('shaft', o.hub ? 'স্থির অ্যাক্সেল' : 'শ্যাফট', o.hub ? 'Fixed axle' : 'Shaft', o.hub ? 'অ্যাক্সেল ঘোরে না, গাড়ির ফ্রেমে আটকানো।' : 'রোটর বেলের সাথে ঘোরে।', V(0, 0, -5), o.hub ? m.group : spin);
   cyl(0.18, 3.0, M.steel(), V(0, 0, -0.5), axle);
   base(m, 3, 2, o.hub ? -3 : -2.3);
-  driver(m, 'BLDC ESC');
+  driver(m, 'BLDC ESC', o.hub ? -3.1 : -2.4);
   m.onUpdate((s) => {
     const i = [0, 1, 2].map((k) => {
       const c = cos(s.e - (k * TAU) / 3);
@@ -167,7 +168,7 @@ function outrunner(o) {
     });
     for (const p of poles) glow(p.material, i[p.k], [PHASE.R, PHASE.Y, PHASE.B][p.k]);
     spin.rotation.z = s.e / 7;
-    return i.map((v, k) => ({ label: `i${'UVW'[k]}`, color: [PHASE.R, PHASE.Y, PHASE.B][k], v: v * 0.8 }));
+    return i.map((v, k) => ({ label: 'UVW'[k], color: [PHASE.R, PHASE.Y, PHASE.B][k], v: v * 0.8 }));
   });
   return m;
 }
@@ -184,7 +185,7 @@ function shaded() {
     box(0.45, 1.1, 1.0, M.lam(), V(s * 1.6, 0, 0), core);
   }
   const wind = m.part('winding', 'মেইন কয়েল', 'Main coil', 'সিঙ্গেল ফেজ AC সরাসরি এই কয়েলে।', V(0, 3, 0));
-  const material = M.winding('#c8772f');
+  const material = M.winding('#e0762a');
   const c = toothCoil(0, -0.55, 0.55, 0.55, 1.12, material, wind, 8);
   c.rotation.z = PI / 2;
   c.position.y = -1.9;
@@ -220,6 +221,7 @@ function shaded() {
     fan.add(g);
   }
   const marks = m.part('fieldMarks', 'ক্ষেত্রের সরে যাওয়া', 'Sweeping field', 'তীরটি শেড-ছাড়া অংশ থেকে শেডেড অংশের দিকে সরে।');
+  marks.userData.liveOnly = true;
   const big = arrow(marks, '#111827', 0.25);
   base(m, 4.8, 2.2, -2.45);
   m.onUpdate((s) => {
@@ -232,7 +234,7 @@ function shaded() {
     const d = V(x, y, 0);
     big(d.clone().multiplyScalar(-0.6).setZ(0.75), d, d.length() * 1.2);
     spin.rotation.z = s.e * 0.7;
-    return [{ label: 'main flux', color: PHASE.R, v: main }, { label: 'shaded flux', color: PHASE.AUX, v: lag * 0.7 }];
+    return [{ label: 'মূল ফ্লাক্স', color: PHASE.R, v: main }, { label: 'শেডেড ফ্লাক্স', color: PHASE.AUX, v: lag * 0.7 }];
   });
   return m;
 }
@@ -249,13 +251,13 @@ function voicecoil(o) {
   const mover = new THREE.Group();
   m.group.add(mover);
   const coil = m.part('winding', o.lra ? 'কয়েল ও চলন্ত ভর' : 'ভয়েস কয়েল', o.lra ? 'Coil and moving mass' : 'Voice coil', 'ফাঁকের ভেতরে থাকা কয়েল। F = B·I·l, কারেন্টের দিকে বল উল্টায়।', V(0, 0, 2.4), mover);
-  const material = M.winding('#c8772f');
+  const material = M.winding('#e0762a');
   for (let i = 0; i < 14; i++) mesh(new THREE.TorusGeometry(1.13, 0.05, 10, 96), material, V(0, 0, -0.35 + i * 0.085), coil);
   ring(1.09, 1.05, 1.7, M.plastic('#8a5a2b'), V(0, 0, 0.45), coil);
   const top = m.part('diaphragm', o.lra ? 'ভর' : 'ডায়াফ্রাম / লোড', o.lra ? 'Mass' : 'Load plate', o.lra ? 'ভারী ভর স্প্রিংয়ের অনুনাদে কাঁপে; ফোনের টাচ ভাইব্রেশন।' : 'স্পিকারে কাগজের কোন, হার্ডডিস্কে হেড আর্ম এখানে থাকে।', V(0, 0, 4.2), mover);
   if (o.lra) cyl(1.2, 0.5, M.brass(), V(0, 0, 1.5), top);
   else {
-    const cone = mesh(new THREE.CylinderGeometry(2.3, 1.07, 0.9, 64, 1, true), mat('#475569', { metal: 0.1, rough: 0.8, cut: true }), V(0, 0, 1.75), top);
+    const cone = mesh(new THREE.CylinderGeometry(2.3, 1.07, 0.9, 64, 1, true), mat('#475569', { metal: 0.1, rough: 0.8, solid: false }), V(0, 0, 1.75), top);
     cone.rotation.x = PI / 2;
     mesh(new THREE.TorusGeometry(2.34, 0.11, 12, 96), M.plastic(), V(0, 0, 2.2), top);
     mesh(new THREE.SphereGeometry(1.0, 32, 16, 0, TAU, 0, 0.9), M.plastic('#334155'), V(0, 0, 0.65), top).rotation.x = PI / 2;
@@ -264,6 +266,7 @@ function voicecoil(o) {
   const wave = [];
   for (let k = 1; k <= 3; k++) wave.push(mesh(new THREE.TorusGeometry(1.18 + k * 0.14, 0.035, 8, 96), M.brass(), V(0, 0, 0.95), spring));
   const marks = m.part('fieldMarks', 'বলের দিক', 'Force direction', 'কয়েল যে দিকে ঠেলা খাচ্ছে।');
+  marks.userData.liveOnly = true;
   const force = arrow(marks, '#111827', 0.3);
   base(m, 4, 3.6, -2.6);
   m.onUpdate((s) => {
@@ -272,7 +275,7 @@ function voicecoil(o) {
     mover.position.z = i * (o.lra ? 0.18 : 0.28);
     wave.forEach((w, k) => (w.position.z = 0.95 + i * 0.07 * (3 - k)));
     force(V(0, 2.2, 0.3), V(0, 0, Math.sign(i) || 1), Math.abs(i) * 1.4);
-    return [{ label: 'coil current', color: PHASE.R, v: i }, { label: 'position', color: PHASE.AUX, v: i * 0.6 }];
+    return [{ label: 'কারেন্ট', color: PHASE.R, v: i }, { label: 'অবস্থান', color: PHASE.AUX, v: i * 0.6 }];
   });
   return m;
 }
@@ -284,7 +287,7 @@ function ultrasonic() {
   const segs = [];
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU;
-    const material = mat(i % 2 ? '#d6c38f' : '#bfa66a', { metal: 0.2 });
+    const material = mat(i % 2 ? '#e4dcc6' : '#cbbf9f', { metal: 0.1, rough: 0.7 });
     const s = arc(1.7, 1.15, a + 0.015, a + TAU / 24 - 0.015, 0.16, material, piezo);
     s.position.z = -0.5;
     segs.push({ material, a, group: Math.floor(i / 3) % 2 });
@@ -306,13 +309,13 @@ function ultrasonic() {
   const shaft = m.part('shaft', 'শ্যাফট', 'Shaft', 'ক্যামেরা লেন্সে এটি ফোকাস রিং ঘোরায়।', V(0, 0, 4.4), spin);
   cyl(0.22, 2.6, M.steel(), V(0, 0, 0.6), shaft);
   base(m, 4, 2.4, -2.2);
-  driver(m, '40 kHz DRIVER');
+  driver(m, '40 kHz DRIVER', -2.3);
   m.onUpdate((s) => {
     const w = s.e * 2;
     for (const k of teeth) k.t.position.z = -0.25 + 0.09 * cos(6 * k.a - w);
     for (const k of segs) glow(k.material, cos(w - (k.group * PI) / 2), k.group ? PHASE.B : PHASE.R);
     spin.rotation.z = -s.e * 0.12;
-    return [{ label: 'phase A', color: PHASE.R, v: cos(w) }, { label: 'phase B', color: PHASE.B, v: sin(w) }];
+    return [{ label: 'ফেজ A', color: PHASE.R, v: cos(w) }, { label: 'ফেজ B', color: PHASE.B, v: sin(w) }];
   });
   return m;
 }
@@ -339,7 +342,7 @@ function electrostatic() {
   const shaft = m.part('shaft', 'শ্যাফট', 'Shaft', 'ঘূর্ণন বাইরে দেয়।', V(0, 0, 4.4), spin);
   cyl(0.18, 3.4, M.steel(), V(), shaft);
   base(m, 4, 2.6, -2.3);
-  driver(m, 'HIGH VOLTAGE');
+  driver(m, 'HIGH VOLTAGE', -2.4);
   m.onUpdate((s) => {
     const k = ((Math.floor(s.e * 1.4) % 3) + 3) % 3;
     for (const p of plates) glow(p.material, p.k === k ? 1 : 0, '#a855f7');
@@ -365,9 +368,10 @@ function homopolar() {
   const br = m.part('brushes', 'ব্রাশ', 'Brushes', 'একটি কিনারায়, একটি শ্যাফটে।', V(3, 0, 0));
   box(0.3, 0.2, 0.2, M.carbon(), V(1.72, 0, 0), br);
   box(0.2, 0.3, 0.2, M.carbon(), V(0, 0.34, 1.2), br);
-  tube([V(1.86, 0, 0), V(2.4, -0.8, 0.2), V(2.0, -1.8, 0.6)], 0.05, M.winding(PHASE.R), br, false);
-  tube([V(0, 0.48, 1.2), V(-0.9, 0.4, 1.4), V(-1.6, -1.8, 0.8)], 0.05, M.winding(PHASE.B), br, false);
+  tube([V(1.86, 0, 0), V(2.4, -0.8, 0.2), V(2.0, -1.8, 0.6)], 0.05, M.cable(PHASE.R), br, false);
+  tube([V(0, 0.48, 1.2), V(-0.9, 0.4, 1.4), V(-1.6, -1.8, 0.8)], 0.05, M.cable(PHASE.B), br, false);
   const marks = m.part('fieldMarks', 'B, I ও F', 'Field, current and force', 'নীল B, লাল I, কালো F।');
+  marks.userData.liveOnly = true;
   const bs = Array.from({ length: 6 }, () => arrow(marks, SOUTH, 0.14));
   const cur = arrow(marks, NORTH, 0.2);
   const force = arrow(marks, '#111827', 0.2);
@@ -377,7 +381,7 @@ function homopolar() {
     cur(V(0.25, 0, 0.2), V(1, 0, 0), 1.3);
     force(V(1.0, 0, 0.25), V(0, -1, 0), 1.0);
     spin.rotation.z = -s.e * 0.9;
-    return [{ label: 'DC current', color: PHASE.R, v: 0.7 }];
+    return [{ label: 'DC কারেন্ট', color: PHASE.R, v: 0.7 }];
   });
   return m;
 }
@@ -409,13 +413,14 @@ function vibration() {
     spin.rotation.z = a;
     spin.position.set(cos(a) * 0.035, sin(a) * 0.035, 0);
     glow(coil, 0.3);
-    return [{ label: 'shake X', color: PHASE.R, v: cos(a) * 0.8 }, { label: 'shake Y', color: PHASE.B, v: sin(a) * 0.8 }];
+    return [{ label: 'ঝাঁকুনি X', color: PHASE.R, v: cos(a) * 0.8 }, { label: 'ঝাঁকুনি Y', color: PHASE.B, v: sin(a) * 0.8 }];
   });
   return m;
 }
 
 const BUILDERS = { linear, axial, outrunner, shaded, voicecoil, ultrasonic, electrostatic, homopolar, vibration };
 export function special(o) {
-  return BUILDERS[o.shape](o);
+  const m = BUILDERS[o.shape](o);
+  m.parts.forEach((p) => p.userData.explode.multiplyScalar(0.8));
+  return m;
 }
-export { textPlate };

@@ -1,5 +1,5 @@
 // Stators: distributed slot windings, salient poles with coils, permanent magnets.
-import { M, V, TAU, PHASE, NORTH, SOUTH, arc, ring, plateShape, toothed, laminations, slotCoil, toothCoil, polar, box, glow, mesh } from '../kit.js';
+import { M, V, TAU, PHASE, NORTH, SOUTH, arc, ring, plateShape, toothed, laminations, slotCoil, toothCoil, polar, box, glow, mesh, markMaterial, markDisc, setMark } from '../kit.js';
 import * as THREE from 'three';
 
 export const BORE = 1.2;
@@ -59,10 +59,22 @@ export function slottedStator(m, { slots = 36, coils, explodeCore = V(), colors 
   coils.forEach((c, i) => {
     materials[c.phase] ||= M.winding(colors[c.phase]);
     const layer = ['R', 'Y', 'B', 'AUX'].indexOf(c.phase);
-    slotCoil(BORE + 0.2, c.a1, c.a2, LEN / 2 + 0.08, 0.18 + (layer % 3) * 0.13 + (i % 3) * 0.012,
+    slotCoil(BORE + 0.2, c.a1, c.a2, LEN / 2 + 0.06, 0.13 + (layer % 3) * 0.11 + (i % 3) * 0.012,
       materials[c.phase], winding, 0.04, BORE + 0.3 + (layer % 3) * 0.06);
   });
-  return { materials, core, winding };
+  // By the right-hand rule, positive current goes in at a1 and comes out at a2.
+  const signs = {};
+  coils.forEach((c) => {
+    signs[c.phase] ||= [markMaterial(), markMaterial()];
+    markDisc(signs[c.phase][0], BORE + 0.2, c.a1, 0.062, winding);
+    markDisc(signs[c.phase][1], BORE + 0.2, c.a2, 0.062, winding);
+  });
+  const current = (phase, i) => {
+    glow(materials[phase], i, colors[phase]);
+    setMark(signs[phase][0], -i);
+    setMark(signs[phase][1], i);
+  };
+  return { materials, core, winding, current };
 }
 
 /** Yoke ring with inward poles; each pole may carry a coil. */

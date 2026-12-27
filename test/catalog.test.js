@@ -12,5 +12,6 @@ test('every motor is complete', () => {
     for (const key of ['en', 'bn', 'uses', 'good', 'bad']) assert.ok(m[key]?.length > 2, `${m.id}.${key}`);
     assert.ok(m.how.length >= 2, `${m.id}.how`);
     assert.ok(['radial', 'special'].includes(m.build.kind), m.id);
+    if (m.build.kind === 'radial') assert.ok(m.build.body, `${m.id}.body`);
   }
 });

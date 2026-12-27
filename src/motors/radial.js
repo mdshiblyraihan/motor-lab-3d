@@ -1,9 +1,9 @@
 // Radial-flux motors: a stator, a rotor, a body and the rule that drives them.
-import { Model, V, TAU, PHASE, NORTH, SOUTH, M, glow, fieldArrows, box, cyl, mesh, ring, textPlate, tube } from '../kit.js';
+import { Model, V, TAU, PHASE, M, glow, fieldLines, box, cyl, ring, textPlate, tube } from '../kit.js';
 import * as THREE from 'three';
 import { BORE, YOKE, LEN, threePhaseLayout, singlePhaseLayout, slottedStator, salientStator, magnetStator, lightPoles } from './stators.js';
 import * as R from './rotors.js';
-import { tefc, openFrame } from './enclosure.js';
+import { enclose } from './enclosure.js';
 
 const DEG = Math.PI / 180;
 const cos = Math.cos;
@@ -26,7 +26,7 @@ function rotorFor(m, spin, o) {
 
 function capacitorCan(parent, x, len, color, label) {
   const g = new THREE.Group();
-  g.position.set(x, YOKE + 0.62, 0);
+  g.position.set(x, YOKE + 0.5, 0);
   cyl(0.34, len, M.alu(), null, g, 40);
   cyl(0.35, len * 0.6, M.plastic(color), null, g, 40);
   for (const s of [-1, 1]) cyl(0.36, 0.08, M.plastic(), V(0, 0, (s * len) / 2), g, 40);
@@ -34,7 +34,8 @@ function capacitorCan(parent, x, len, color, label) {
   t.position.set(0, 0.36, 0);
   t.rotation.x = -Math.PI / 2;
   g.add(t);
-  tube([V(0, 0, len / 2), V(-x * 0.4, -0.35, len / 2 + 0.3), V(-x * 0.8, -0.75, len / 2)], 0.03, M.winding(PHASE.AUX), g, false, 20);
+  for (const s of [-0.3, 0.3]) ring(0.375, 0.345, 0.12, M.zinc(), V(0, 0, s * len), g);
+  for (const s of [-1, 1]) tube([V(s * 0.1, 0.05, len / 2), V(s * 0.1, 0.0, len / 2 + 0.22), V(s * 0.12, -0.3, len / 2 + 0.24), V(s * 0.12, -0.52, len / 2 + 0.1)], 0.028, M.cable(s > 0 ? '#1d2024' : '#8d2a22'), g, false, 24);
   parent.add(g);
 }
 
@@ -74,22 +75,24 @@ function rotatingField(m, o) {
   const poles = o.poles || 4;
   const p = poles / 2;
   const slots = 36;
-  const { materials } = slottedStator(m, { slots, coils: threePhaseLayout(slots, poles), explodeCore: V() });
+  const stator = slottedStator(m, { slots, coils: threePhaseLayout(slots, poles) });
   const spin = R.shaftAssembly(m);
   const rotor = rotorFor(m, spin, { ...o, poles });
   // Axis of phase R: half way between its "go" and "return" belts.
   const axis = ((slots / poles / 3 - 1) / 2 + slots / poles / 2) * (TAU / slots);
-  const arrows = fieldArrows(m, BORE - 0.02, LEN / 2 + 0.12);
+  // How far a synchronous rotor pole trails the field, in electrical degrees.
+  const lag = { spm: 90, ipm: 110, salient: 30, round: 30, synrel: 45 }[o.rotor];
+  const lines = fieldLines(m, BORE, YOKE, p);
   m.onUpdate((s) => {
-    const i = [cos(s.e), cos(s.e - TAU / 3), cos(s.e - (2 * TAU) / 3)];
-    ['R', 'Y', 'B'].forEach((k, n) => glow(materials[k], i[n], PHASE[k]));
-    const psi = axis + s.e / p;
-    const b = (a) => cos(p * (a - psi));
-    arrows.set(b, psi);
-    rotor?.induce?.(s.rotor, b, 0.25 + s.slip * 3);
-    if (rotor?.materials) ['R', 'Y', 'B'].forEach((k, n) => glow(rotor.materials[k], cos(s.e * s.slip - (n * TAU) / 3) * Math.min(1, s.slip * 6), PHASE[k]));
-    spin.rotation.z = s.rotor;
-    return ['R', 'Y', 'B'].map((k, n) => ({ label: `i${k}`, color: PHASE[k], v: i[n] }));
+    // Swapping phases Y and B is what reverses the motor.
+    const i = [cos(s.e), cos(s.e - (s.dir * TAU) / 3), cos(s.e + (s.dir * TAU) / 3)];
+    ['R', 'Y', 'B'].forEach((k, n) => stator.current(k, i[n]));
+    const psi = axis + (s.dir * s.e) / p;
+    lines.set(psi, 1, s.dir);
+    rotor?.induce?.(s.rotor, (a) => cos(p * (a - psi)) * s.dir, Math.min(1, 0.35 + s.slip * 3));
+    if (rotor?.materials) ['R', 'Y', 'B'].forEach((k, n) => glow(rotor.materials[k], cos(s.e * s.slip - (n * TAU) / 3) * Math.min(1, 0.3 + s.slip * 5), PHASE[k]));
+    spin.rotation.z = s.still ? 0 : lag === undefined ? s.rotor : axis + s.rotor - (s.dir * lag * DEG) / p;
+    return ['R', 'Y', 'B'].map((k, n) => ({ label: k, color: PHASE[k], v: i[n] }));
   });
   return spin;
 }
@@ -98,28 +101,28 @@ function rotatingField(m, o) {
 function singlePhase(m, o) {
   const poles = 4;
   const p = 2;
-  const { materials } = slottedStator(m, { slots: 24, coils: singlePhaseLayout(poles), colors: PHASE });
+  const stator = slottedStator(m, { slots: 24, coils: singlePhaseLayout(poles), colors: PHASE });
   const spin = R.shaftAssembly(m);
   const rotor = R.cageRotor(m, spin, {});
   starterGear(m, spin, o.start);
-  const arrows = fieldArrows(m, BORE - 0.02, LEN / 2 + 0.12);
+  const lines = fieldLines(m, BORE, YOKE, p);
   m.onUpdate((s) => {
     const main = cos(s.e);
     const auxOn = o.start === 'capRun' || o.start === 'capStartRun' || !s.running;
     // Resistance split gives a small phase shift, a capacitor nearly 90 degrees.
     const lag = o.start === 'split' ? 35 * DEG : 90 * DEG;
     const aux = auxOn ? cos(s.e - lag) * (o.start === 'split' ? 0.75 : 1) : 0;
-    glow(materials.R, main, PHASE.R);
-    glow(materials.AUX, aux, PHASE.AUX);
+    stator.current('R', main);
+    stator.current('AUX', aux);
     const axMain = Math.PI / 4;
     const axAux = axMain + Math.PI / 4;
     const b = (a) => (main * cos(p * (a - axMain)) + aux * cos(p * (a - axAux))) / (auxOn ? 1.25 : 1);
     const x = main * cos(p * axMain) + aux * cos(p * axAux);
     const y = main * Math.sin(p * axMain) + aux * Math.sin(p * axAux);
-    arrows.set(b, Math.atan2(y, x) / p, Math.min(1, Math.hypot(x, y)));
+    lines.set(Math.atan2(y, x) / p, Math.min(1, Math.hypot(x, y)));
     rotor.induce(s.rotor, b, 0.4);
-    spin.rotation.z = s.rotor;
-    return [{ label: 'i main', color: PHASE.R, v: main }, { label: 'i aux', color: PHASE.AUX, v: aux }];
+    spin.rotation.z = s.still ? 0 : s.rotor;
+    return [{ label: 'মেইন', color: PHASE.R, v: main }, { label: 'অক্জিলিয়ারি', color: PHASE.AUX, v: aux }];
   });
 }
 
@@ -137,40 +140,27 @@ function brushed(m, o) {
   if (o.field === 'repulsion') {
     // Brushes joined to each other and set off the field axis.
     const br = m.parts.find((x) => x.name === 'brushes');
-    tube([V(1.6, 0, -2.5), V(1.1, -1.2, -2.7), V(0, -1.6, -2.75), V(-1.1, -1.2, -2.7), V(-1.6, 0, -2.5)], 0.045, M.copper(), br, false, 40);
+    const wire = M.copper();
+    wire.userData.noClip = true;
+    tube([V(1.2, 0, 1.6), V(1.05, -0.8, 1.66), V(0, -1.32, 1.68), V(-1.05, -0.8, 1.66), V(-1.2, 0, 1.6)], 0.05, wire, br, false, 40);
     br.rotation.z = 0.35;
   }
   if (o.coreless) {
     const core = m.part('innerCore', 'স্থির ভেতরের চুম্বক/কোর', 'Stationary inner core', 'ঝুড়ির ভেতরে স্থির থাকে, ঘোরে না।', V(0, 0, 3.4));
     ring(BORE - 0.16, R.SHAFT + 0.03, LEN * 0.8, M.dark(), null, core, 0.02);
   }
-  const arrows = fieldArrows(m, BORE + 0.02, LEN / 2 + 0.12);
+  const lines = fieldLines(m, BORE, field ? YOKE : BORE + 0.5, 1);
   m.onUpdate((s) => {
     const ac = o.ac ? cos(s.e * 2) : 1;
     arm.commutate(s.rotor, ac);
     if (field) lightPoles(field.poles, (i) => (i ? -1 : 1) * ac * 0.8);
-    arrows.set((a) => Math.sin(a) * Math.abs(cos(a - Math.PI / 2)) ** 0.3 * ac, Math.PI / 2 + (ac < 0 ? Math.PI : 0), Math.abs(ac));
-    spin.rotation.z = s.rotor;
+    // N pole on top: the flux runs down through the armature.
+    lines.set(ac < 0 ? Math.PI / 2 : -Math.PI / 2, Math.abs(ac));
+    spin.rotation.z = s.still ? 0 : s.rotor;
     return o.ac
-      ? [{ label: 'supply i', color: PHASE.R, v: ac }, { label: 'torque ∝ i²', color: PHASE.AUX, v: ac * ac }]
-      : [{ label: 'brush V (DC)', color: PHASE.R, v: 0.75 }, { label: 'coil i', color: PHASE.B, v: Math.sign(Math.sin(s.rotor + 0.001)) * 0.6 }];
+      ? [{ label: 'কারেন্ট', color: PHASE.R, v: ac }, { label: 'টর্ক', color: PHASE.AUX, v: ac * ac }]
+      : [{ label: 'সাপ্লাই DC', color: PHASE.R, v: 0.75 }, { label: 'এক কয়েলের কারেন্ট', color: PHASE.B, v: Math.sign(Math.sin(s.rotor + 0.001)) * 0.6 }];
   });
-  if (o.field && o.field !== 'pm') connectionPanel(m, o.field);
-}
-
-/** Shows how the field winding is wired to the armature. */
-function connectionPanel(m, type) {
-  const text = {
-    series: ['SERIES', 'ফিল্ড — আর্মেচার এক লাইনে'],
-    shunt: ['SHUNT', 'ফিল্ড — আর্মেচারের সমান্তরালে'],
-    compound: ['COMPOUND', 'সিরিজ + শান্ট দুটোই'],
-    separate: ['SEPARATELY EXCITED', 'ফিল্ডের আলাদা সাপ্লাই'],
-    repulsion: ['REPULSION', 'ব্রাশ শর্ট, সাপ্লাই শুধু স্টেটরে'],
-  }[type];
-  const g = m.part('connection', 'ফিল্ড কানেকশন', 'Field connection', 'ফিল্ড আর আর্মেচার কীভাবে যুক্ত, তার ওপরই টর্ক-গতির চরিত্র নির্ভর করে।', V(0, 2.2, 0));
-  const plate = textPlate(text, 2.2, 0.8);
-  plate.position.set(0, YOKE + 0.75, 0);
-  g.add(plate);
 }
 
 const STEP_HZ = 0.8;
@@ -199,7 +189,7 @@ function switched(m, o) {
   else if (type === 'hybrid') R.hybridRotor(m, spin, {});
   else if (type === 'pmstep') R.magnetCylinder(m, spin, { poles: 2, radius: BORE - 0.05 });
   else R.pmRotor(m, spin, { poles: 4, radius: BORE - 0.04 });
-  const arrows = fieldArrows(m, BORE - 0.01, LEN * 0.42 + 0.1);
+  const lines = fieldLines(m, BORE, YOKE, type === 'bldc' || type === 'hybrid' ? 2 : 1);
   const pitch = TAU / count;
 
   m.onUpdate((s) => {
@@ -207,18 +197,18 @@ function switched(m, o) {
     let dir = null;
     let out = [];
     if (type === 'bldc') {
-      // Six-step: the stator field jumps 60° electrical and stays about 90° ahead of the rotor.
+      // Six-step: the stator S pole jumps 60° electrical and stays about 90° ahead of the rotor N.
       const elec = s.rotor * 2;
       const sector = Math.floor(elec / (Math.PI / 3));
-      const psi = (sector + 0.5) * (Math.PI / 3) + Math.PI / 2;
+      const psi = (sector + 0.5) * (Math.PI / 3) - Math.PI / 2;
       const i = [0, 1, 2].map((k) => {
         const c = cos(psi - (k * TAU) / 3);
         return Math.abs(c) < 0.3 ? 0 : Math.sign(c);
       });
       for (let k = 0; k < count; k++) level[k] = i[k % 3];
-      dir = psi / 2;
-      spin.rotation.z = s.rotor;
-      out = i.map((v, k) => ({ label: `i${'UVW'[k]}`, color: colors[k], v: v * 0.8 }));
+      dir = psi / 2 + Math.PI / 2;
+      spin.rotation.z = s.still ? 0 : s.rotor;
+      out = i.map((v, k) => ({ label: 'UVW'[k], color: colors[k], v: v * 0.8 }));
     } else {
       const { n, ease } = stepClock(s);
       if (type === 'srm' || type === 'vr') {
@@ -226,7 +216,7 @@ function switched(m, o) {
         const ph = ((n % 4) + 4) % 4;
         level[ph] = 1;
         level[ph + 4] = -1;
-        dir = ph * pitch;
+        dir = ph * pitch + Math.PI;
         spin.rotation.z = -15 * DEG * (n - 1 + ease);
       } else {
         const seq = [[1, 0], [0, 1], [-1, 0], [0, -1]][((n % 4) + 4) % 4];
@@ -234,28 +224,26 @@ function switched(m, o) {
           const sign = k % 4 < 2 ? 1 : -1;
           level[k] = seq[k % 2] * sign;
         }
-        dir = ((n % 4) * Math.PI) / 2;
-        spin.rotation.z = (type === 'hybrid' ? 1.8 * DEG : 90 * DEG) * (n - 1 + ease);
+        dir = type === 'hybrid' ? (n * Math.PI) / 4 + Math.PI / 2 : (n * Math.PI) / 2 + Math.PI;
+        spin.rotation.z = type === 'hybrid' ? 1.8 * DEG * (n - 1 + ease) : Math.PI + 90 * DEG * (n - 1 + ease);
       }
       out = Array.from({ length: phases }, (_, k) => ({
-        label: `phase ${names[k]}`,
+        label: `ফেজ ${names[k]}`,
         color: colors[k],
         v: (type === 'srm' || type === 'vr' ? level[k] : [[1, 0], [0, 1], [-1, 0], [0, -1]][((n % 4) + 4) % 4][k]) * 0.8,
       }));
     }
     lightPoles(stator.poles, (i) => level[i]);
-    arrows.set((a) => {
-      const k = Math.round(a / pitch);
-      const off = Math.abs(a - k * pitch);
-      return off < pitch * 0.3 ? level[((k % count) + count) % count] : 0;
-    }, dir, type === 'hybrid' ? 0.6 : 1);
+    if (s.still) spin.rotation.z = 0;
+    lines.set(dir, 1);
     return out;
   });
-  driver(m, type === 'bldc' ? 'BLDC ESC' : type === 'srm' ? 'SRM CONVERTER' : 'STEPPER DRIVER');
+  driver(m, type === 'bldc' ? 'BLDC ESC' : type === 'srm' ? 'SRM CONVERTER' : 'STEPPER DRIVER', type === 'srm' ? -2.55 : -2);
 }
 
-export function driver(m, label) {
+export function driver(m, label, floor = -2) {
   const g = m.part('driver', 'ইলেকট্রনিক ড্রাইভার', 'Electronic driver', 'মাইক্রোকন্ট্রোলার আর MOSFET/IGBT সুইচ ঠিক সময়ে ঠিক কয়েলে কারেন্ট দেয়। ড্রাইভার ছাড়া এই মোটর ঘোরে না।', V(4.2, 0, 0));
+  g.position.y = floor + 1.74;
   box(1.5, 0.08, 2.0, M.plastic('#14532d'), V(3.2, -1.7, 0), g);
   for (let i = 0; i < 6; i++) {
     const x = 2.85 + (i % 2) * 0.55;
@@ -269,24 +257,34 @@ export function driver(m, label) {
   t.position.set(3.2, -1.65, 0.82);
   g.add(t);
   for (const [i, c] of [PHASE.R, PHASE.Y, PHASE.B].entries()) {
-    tube([V(2.5, -1.65, -0.4 + i * 0.3), V(2.0, -1.9, -0.3 + i * 0.2), V(1.5, -1.3, -0.2 + i * 0.15)], 0.03, M.winding(c), g, false, 20);
+    tube([V(2.5, -1.65, -0.4 + i * 0.3), V(2.0, -1.9, -0.3 + i * 0.2), V(1.5, -1.3, -0.2 + i * 0.15)], 0.03, M.cable(c), g, false, 20);
   }
 }
 
+// Where each part goes when the motor is pulled apart, in order along the shaft.
+const ON_SHAFT = { fan: [0, -5.4], cage: [2.9, 5], rotorWinding: [2.9, 5], magnets: [2.9, 5], hysRing: [2.9, 5], bearingDE: [0, 6.9], bearingNDE: [0, -3.9] };
+const FIXED = {
+  fanCover: [0, -6.5], encoderCover: [0, -6.9], encoder: [0, -5.6], shieldNDE: [0, -4.7], frame: [0, -3.4], feet: [-0.9, -3.4], nameplate: [0, -3.4],
+  terminalBox: [1.2, -3.4], terminals: [2.0, -3.4], lid: [2.9, -3.4], eyebolt: [1.2, -3.4], connectors: [1.0, -3.4], capStart: [1.3, -3.4], capRun: [1.3, -3.4],
+  statorCore: [0, 0.6], yoke: [0, 0.6], insulation: [-3.4, 0.6], winding: [3.6, 0.6], magnets: [3.2, 0.6], innerCore: [0, 2.6],
+  brushes: [0, 7.7], shieldDE: [0, 8.4], seal: [0, 9.2], resistors: [0.8, -3.6],
+};
+
 export function radial(o) {
   const m = new Model();
-  let spin = null;
-  if (o.drive === 'three') spin = rotatingField(m, o);
+  if (o.drive === 'three') rotatingField(m, o);
   else if (o.drive === 'single') singlePhase(m, o);
   else if (o.drive === 'brushed') brushed(m, o);
   else switched(m, o);
-  if (o.body === 'tefc') {
-    spin ||= m.group.children.find((c) => c.isGroup && c.children.some((x) => x.name === 'shaft'));
-    tefc(m, { spin, plate: o.plate || ['3~ INDUCTION MOTOR', '5.5 kW   400 V Δ/Y', '11 A   50 Hz   4 POLE', '1440 rpm   IP55   CL.F'] });
-  } else {
-    openFrame(m);
-  }
+  const shaft = m.parts.find((x) => x.name === 'shaft');
+  const spin = shaft.parent;
+  enclose(m, o.body, { spin, lines: o.plate, box: !o.plain, fan: !o.plain, laminated: o.body === 'square' && o.drive === 'switched', servo: o.servo, end: o.drive === 'brushed' ? 2.0 : 1.7, ...(o.body === 'can' && o.field !== 'pm' ? { r: YOKE, inner: 0.9 } : {}) });
   if (o.servo) encoder(m);
+  for (const p of m.parts) {
+    const [y, z] = p.parent === spin ? ON_SHAFT[p.name] || [0, 5] : FIXED[p.name] || [0, 0];
+    p.userData.explode = V(0, y, z);
+  }
+  m.spin = spin;
   return m;
 }
 
@@ -302,9 +300,8 @@ function encoder(m) {
   }
   box(0.3, 0.45, 0.3, M.plastic('#14532d'), V(0, 0.8, -2.6), g);
   m.onUpdate((s) => {
-    disc.rotation.z = s.rotor;
-    return [{ label: 'encoder A', color: PHASE.AUX, v: Math.sign(Math.sin(s.rotor * 12)) * 0.45 }];
+    disc.rotation.z = s.still ? 0 : s.rotor;
+    return [{ label: 'এনকোডার', color: PHASE.AUX, v: Math.sign(Math.sin(s.rotor * 12)) * 0.45 }];
   });
 }
 
-export { mesh, NORTH, SOUTH };

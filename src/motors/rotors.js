@@ -1,20 +1,24 @@
 // Rotors. Each returns the spinning group; materials that light up are returned too.
 import * as THREE from 'three';
-import { M, V, TAU, PHASE, NORTH, SOUTH, mesh, box, cyl, ring, arc, polar, plateShape, toothed, laminations, slotCoil, toothCoil, tube, bearing, glow } from '../kit.js';
+import { M, V, TAU, PHASE, NORTH, SOUTH, mat, markMaterial, markDisc, setMark, SECT, mesh, box, cyl, ring, arc, polar, plateShape, toothed, laminations, slotCoil, toothCoil, tube, bearing, glow, lathe, rrect, plate } from '../kit.js';
 import { BORE, LEN } from './stators.js';
 
 export const SHAFT = 0.24;
 const RR = BORE - 0.05;
+// Rotor currents: towards you, away from you.
+export const OUT = '#ff9d0a';
+export const IN = '#7a4dff';
 
 /** Shaft, key and two ball bearings. Everything that turns goes inside `spin`. */
-export function shaftAssembly(m, { zFront = 2.55, zRear = -2.45, bearingZ = 1.72, bearings = true } = {}) {
+export function shaftAssembly(m, { zFront = 3.15, zRear = -2.7, bearingZ = 1.72, bearings = true } = {}) {
   const spin = new THREE.Group();
   m.group.add(spin);
   const shaft = m.part('shaft', 'শ্যাফট ও কী', 'Shaft and key',
     'রোটরের ঘূর্ণন বাইরে লোডে পৌঁছে দেয়। সামনের খাঁজে বসানো কী পুলি বা কাপলিং কে পিছলাতে দেয় না।', V(0, 0, 0), spin);
-  cyl(SHAFT, zFront - zRear, M.steel(), V(0, 0, (zFront + zRear) / 2), shaft);
-  cyl(SHAFT * 0.82, 0.12, M.steel(), V(0, 0, zFront + 0.06), shaft);
-  box(0.1, 0.09, 0.5, M.dark(), V(0, SHAFT + 0.015, zFront - 0.35), shaft);
+  // Solid of revolution: a shoulder at the bearings and a chamfered nose.
+  lathe([[0.001, zRear], [SHAFT, zRear], [SHAFT, zFront - 0.06], [SHAFT - 0.06, zFront], [0.001, zFront]], M.shaft(), shaft, 0.012, 64);
+  const key = plate(rrect(0.11, 0.62, 0.05), 0.12, mat('#8b9197', { metal: 1, rough: 0.35, noClip: true }), V(0, SHAFT + 0.005, zFront - 0.48), shaft, 0.01);
+  key.rotation.x = Math.PI / 2;
   if (bearings) {
     for (const [id, bn, z, e] of [['bearingDE', 'সামনের বিয়ারিং (DE)', bearingZ, 3.3], ['bearingNDE', 'পেছনের বিয়ারিং (NDE)', -bearingZ, -3.3]]) {
       const b = m.part(id, bn, id === 'bearingDE' ? 'Drive-end bearing' : 'Non-drive-end bearing',
@@ -58,7 +62,7 @@ export function cageRotor(m, spin, { bars = 28, double = false, skew = 0.22, exp
   const induce = (rotorAngle, b, k) => {
     for (const bar of list) {
       const i = b(bar.a + rotorAngle) * k;
-      glow(bar.material, i, i >= 0 ? NORTH : SOUTH);
+      glow(bar.material, i, i >= 0 ? OUT : IN);
     }
   };
   return { induce, bars: list };
@@ -77,7 +81,7 @@ function slipRings(m, spin, count, z, explode) {
     const a = Math.PI / 2 + (i - (count - 1) / 2) * 0.5;
     const b = box(0.24, 0.16, 0.1, M.carbon(), polar(0.58, a, z - i * 0.19), brushes);
     b.rotation.z = a;
-    tube([polar(0.7, a, z - i * 0.19), polar(1.1, a, z - i * 0.19 - 0.15), polar(1.55, a, z - i * 0.19 - 0.3)], 0.025, M.winding([PHASE.R, PHASE.Y, PHASE.B][i] || '#333333'), brushes, false, 20);
+    tube([polar(0.7, a, z - i * 0.19), polar(1.1, a, z - i * 0.19 - 0.15), polar(1.55, a, z - i * 0.19 - 0.3)], 0.025, M.cable([PHASE.R, PHASE.Y, PHASE.B][i] || '#333333'), brushes, false, 20);
   }
 }
 
@@ -274,37 +278,37 @@ export function armature(m, spin, { slots = 12, explode = V(), coreless = false 
   }
   for (let i = 0; i < slots; i++) {
     const a = (i / slots) * TAU;
-    const material = M.plastic('#ffffff');
-    mesh(new THREE.SphereGeometry(0.075, 16, 12), material, polar(R, a, LEN / 2 + 0.75), coils);
+    const material = markMaterial();
+    markDisc(material, R + (coreless ? 0 : 0.04), a, 0.095, coils);
     marks.push({ a, material });
   }
   const com = m.part('commutator', 'কমিউটেটর', 'Commutator',
     'আলাদা আলাদা তামার সেগমেন্ট। ঘোরার সাথে সাথে কয়েলের কারেন্টের দিক উল্টে দেয়, তাই টর্ক সবসময় একই দিকে থাকে।', explode.clone().add(V(0, 0, -2.2)), spin);
-  ring(0.42, SHAFT, 0.45, M.plastic('#6b4a2a'), V(0, 0, -1.55), com);
+  ring(0.42, SHAFT, 0.45, M.plastic('#6b4a2a'), V(0, 0, 1.55), com);
   for (let i = 0; i < slots; i++) {
     const a = (i / slots) * TAU;
     const seg = arc(0.5, 0.42, a + 0.03, a + TAU / slots - 0.03, 0.42, M.copper(), com);
-    seg.position.z = -1.55;
-    tube([polar(0.5, a + 0.2, -1.35), polar(R * 0.8, a, -LEN * 0.4)], 0.02, mt, coils, false, 6);
+    seg.position.z = 1.55;
+    tube([polar(0.5, a + 0.2, 1.33), polar(R * 0.8, a, LEN * 0.4)], 0.02, M.copper(), coils, false, 6);
   }
   const br = m.part('brushes', 'কার্বন ব্রাশ ও স্প্রিং', 'Brushes and springs',
     'স্থির কার্বন ব্রাশ ঘুরন্ত কমিউটেটরে কারেন্ট পৌঁছে দেয়। ঘষায় ক্ষয় হয়, তাই মাঝে মাঝে বদলাতে হয়।', V(0, 0, -3.6));
   for (const [a, color] of [[0, PHASE.R], [Math.PI, PHASE.B]]) {
-    const b = box(0.28, 0.2, 0.3, M.carbon(), polar(0.64, a, -1.55), br);
+    const b = box(0.28, 0.2, 0.3, M.carbon(), polar(0.64, a, 1.55), br);
     b.rotation.z = a;
     for (let k = 0; k < 5; k++) {
-      const s = mesh(new THREE.TorusGeometry(0.08, 0.016, 8, 24), M.steel(), polar(0.82 + k * 0.06, a, -1.55), br);
+      const s = mesh(new THREE.TorusGeometry(0.08, 0.016, 8, 24), M.steel(), polar(0.82 + k * 0.06, a, 1.55), br);
       s.rotation.set(0, Math.PI / 2, a, 'ZYX');
     }
-    box(0.1, 0.3, 0.36, M.brass(), polar(1.16, a, -1.55), br).rotation.z = a;
-    tube([polar(1.2, a, -1.55), polar(1.5, a, -1.9), polar(1.6, a, -2.5)], 0.035, M.winding(color), br, false, 16);
+    box(0.1, 0.3, 0.36, M.brass(), polar(1.16, a, 1.55), br).rotation.z = a;
+    tube([polar(1.18, a, 1.55), polar(1.34, a + 0.1, 1.62), polar(1.42, a + 0.35, 1.72)], 0.04, M.cable(color), br, false, 16);
   }
+  for (const g of [com, br]) g.traverse((o) => o.material?.userData && (o.material.userData.noClip = true));
   /** Current direction depends only on where the conductor is, which is the commutator's job. */
   const commutate = (rotorAngle, sign) => {
     for (const k of marks) {
-      const s = Math.sin(k.a + rotorAngle) * sign;
-      k.material.color.set(s >= 0 ? NORTH : SOUTH);
-      glow(k.material, s);
+      // Under the N pole (top) the current goes away from you, under S it comes back.
+      setMark(k.material, -Math.sin(k.a + rotorAngle) * sign);
     }
     glow(mt, 0.15 * Math.abs(sign));
   };

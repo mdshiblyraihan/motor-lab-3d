@@ -18,13 +18,16 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm test
+      - run: npx playwright install --with-deps chromium
+      # First build draws the catalogue pictures, second build puts them in the page.
+      - run: npm run build
+      - run: node scripts/shot.mjs thumbs
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: motor-lab-3d
           path: dist/index.html
-      - run: npx playwright install --with-deps chromium
-      - run: npm run shots
+      - run: node scripts/shot.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

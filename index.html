@@ -7,69 +7,34 @@
 </head>
 <body>
   <canvas id="view" aria-label="মোটরের 3D দৃশ্য"></canvas>
+  <svg id="leaders" aria-hidden="true"></svg>
+  <div id="labels"></div>
 
-  <aside id="list" class="panel">
-    <header>
-      <h1>মোটর ল্যাব <span lang="en">3D</span></h1>
-      <p id="count"></p>
-      <input id="search" type="search" placeholder="মোটর খুঁজুন" aria-label="মোটর খুঁজুন" />
-    </header>
-    <nav id="motors"></nav>
-  </aside>
-
-  <aside id="info" class="panel">
-    <h2 id="nameBn"></h2>
+  <header id="title">
+    <h1 id="nameBn"></h1>
     <p id="nameEn" lang="en"></p>
-    <div id="tabs" role="tablist">
-      <button data-tab="how" class="on">কীভাবে কাজ করে</button>
-      <button data-tab="parts">যন্ত্রাংশ</button>
-      <button data-tab="use">ব্যবহার</button>
-    </div>
-    <section data-pane="how">
-      <ol id="how"></ol>
-      <p id="formula" lang="en"></p>
-    </section>
-    <section data-pane="parts" hidden><ul id="parts"></ul></section>
-    <section data-pane="use" hidden>
-      <h3>কোথায় লাগে</h3><p id="uses"></p>
-      <h3>সুবিধা</h3><p id="good"></p>
-      <h3>অসুবিধা</h3><p id="bad"></p>
-    </section>
-  </aside>
+  </header>
+  <button id="openAll">সব মোটর</button>
 
-  <div id="scope">
-    <canvas id="wave" width="640" height="200"></canvas>
-    <div id="legend" lang="en"></div>
-    <p id="readout"></p>
-  </div>
+  <main id="copy"></main>
 
-  <div id="caption" hidden>
-    <b></b><span></span>
-    <div>
-      <button id="prev">আগের ধাপ</button>
-      <button id="next">পরের ধাপ</button>
-      <button id="done">বন্ধ</button>
-    </div>
-  </div>
+  <figure id="scope" hidden>
+    <canvas id="wave"></canvas>
+    <figcaption>সময়ের সাথে কারেন্ট</figcaption>
+  </figure>
 
-  <div id="bar">
-    <button id="play">থামান</button>
-    <label>গতি <input id="speed" type="range" min="0.1" max="3" step="0.05" value="1" /></label>
-    <label id="slipBox">স্লিপ <input id="slip" type="range" min="0.01" max="0.3" step="0.01" value="0.05" /></label>
-    <label>খুলে দেখুন <input id="explode" type="range" min="0" max="1" step="0.005" value="0" /></label>
-    <button id="assemble">ধাপে ধাপে জোড়া</button>
-    <button id="cut" aria-pressed="false">কেটে দেখুন</button>
-    <button id="body" aria-pressed="true">বডি</button>
-    <button id="field" aria-pressed="true">চৌম্বক ক্ষেত্র</button>
-    <button id="front">সামনে থেকে</button>
-    <button id="iso">কোণ থেকে</button>
-  </div>
-
-  <div id="tabbar">
-    <button id="openList">মোটরের তালিকা</button>
-    <button id="openInfo">বিবরণ</button>
-  </div>
+  <nav id="modes" aria-label="দৃশ্য"></nav>
   <div id="tip" hidden></div>
+
+  <dialog id="all">
+    <div id="allHead">
+      <h2>সব মোটর</h2>
+      <input id="search" type="search" placeholder="নাম লিখে খুঁজুন" aria-label="মোটর খুঁজুন" />
+      <button id="closeAll">বন্ধ করুন</button>
+    </div>
+    <div id="motors"></div>
+    <p id="none" hidden>এই নামে কোনো মোটর নেই। বাংলা বা ইংরেজি নামের একটি অংশ লিখে দেখুন।</p>
+  </dialog>
 
   <script type="module" src="/src/main.js"></script>
 </body>
