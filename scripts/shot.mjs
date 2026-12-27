@@ -1,0 +1,50 @@
+// Runs on GitHub: opens the built file, loads every motor, fails on any error, saves pictures.
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+mkdirSync('shots', { recursive: true });
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+page.setDefaultTimeout(120000);
+const errors = [];
+let current = 'start';
+page.on('pageerror', (e) => errors.push(`${current}: ${e.message}`));
+page.on('console', (m) => m.type() === 'error' && errors.push(`${current}: ${m.text()}`));
+
+await page.goto(pathToFileURL('dist/index.html').href);
+await page.waitForFunction(() => window.__app);
+const shot = async (name) => {
+  await page.waitForTimeout(1400);
+  await page.screenshot({ path: `shots/${name}.jpg`, type: 'jpeg', quality: 78 });
+};
+
+for (const id of await page.evaluate(() => window.__app.ids)) {
+  current = id;
+  await page.evaluate((i) => window.__app.load(i), id);
+  if (!(await page.evaluate(() => window.__app.parts()))) errors.push(`${id}: no parts`);
+  await shot(id);
+}
+
+current = 'hero';
+await page.evaluate(() => window.__app.load('im-cage'));
+await page.evaluate(() => window.__app.set({ cut: false }));
+await shot('hero-closed');
+await page.evaluate(() => window.__app.set({ explode: 1 }));
+await shot('hero-exploded');
+await page.evaluate(() => window.__app.set({ explode: 0 }));
+await page.evaluate(() => window.__app.front());
+await shot('hero-front');
+await page.evaluate(() => window.__app.assemble());
+await shot('hero-assembly');
+
+await page.setViewportSize({ width: 390, height: 780 });
+await page.evaluate(() => window.__app.load('im-cage'));
+await shot('phone');
+
+await browser.close();
+if (errors.length) {
+  console.error(errors.join('\n'));
+  process.exit(1);
+}
+console.log('all motors loaded without errors');
